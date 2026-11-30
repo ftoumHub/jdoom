@@ -1,0 +1,35 @@
+# Build Maven (classes, jar, Freedoom téléchargé dans target/freedoom)
+target/
+
+# WAD : téléchargé par Maven ou fourni par l'utilisateur, jamais versionné
+*.wad
+/wad/
+
+# Sauvegardes et réglages, si on les place dans le projet (par défaut : ~/.jdoom)
+*.dsg
+*.dsg.tmp
+jdoom.cfg
+
+# Captures d'écran (--screenshot)
+*.png
+!src/**/*.png
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+out/
+bin/
+
+# Claude Code : réglages locaux
+.claude/settings.local.json
+
+# Système
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~

@@ -1,0 +1,473 @@
+package dev.hellftoum.jdoom;
+
+import dev.hellftoum.jdoom.play.Skill;
+import dev.hellftoum.jdoom.play.Weapon;
+import dev.hellftoum.jdoom.render.Screen;
+import dev.hellftoum.jdoom.ui.Pars;
+import dev.hellftoum.jdoom.ui.Settings;
+import dev.hellftoum.jdoom.ui.Texts;
+import dev.hellftoum.jdoom.wad.Assets;
+import dev.hellftoum.jdoom.wad.Wad;
+import dev.hellftoum.jdoom.wad.WadLocator;
+import dev.hellftoum.jdoom.world.World;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.awt.event.KeyEvent;
+import java.nio.file.Path;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/** Jalon 0.8 : une partie complète se joue au clavier, de l'écran titre à la fin d'épisode. */
+class DoomGameTest {
+
+    private static Wad wad;
+    private static Assets assets;
+
+    @BeforeAll
+    static void open() throws Exception {
+        Optional<Path> p = WadLocator.find(null);
+        assumeTrue(p.isPresent(), "freedoom1.wad absent");
+        wad = Wad.open(p.get());
+        assets = new Assets(wad);
+    }
+
+    private final Input in = new Input();
+    private boolean quit;
+    @TempDir
+    Path saves;
+
+    /** Faux : les tests tournent en 320×200, plus rapide ; vrai : le réglage par défaut (640×400). */
+    private boolean defaultResolution;
+
+    private DoomGame game() {
+        Settings s = new Settings();
+        if (!defaultResolution) s.hiRes = false;
+        DoomGame g = new DoomGame(wad, assets, s, false, true, () -> quit = true);
+        g.setSaveDirectory(saves);
+        return g;
+    }
+
+    private void type(DoomGame g, String text) {
+        for (char c : text.toCharArray()) in.type(c);
+        tics(g, 1);
+    }
+
+    private void tics(DoomGame g, int n) {
+        for (int i = 0; i < n; i++) g.step(World.TIC, in);
+    }
+
+    /** Une touche, puis assez de tics pour qu'elle soit prise en compte et que l'éventuel fondu finisse. */
+    private void key(DoomGame g, int code) {
+        in.tap(code);
+        tics(g, 1);
+        waitWipe(g);
+    }
+
+    private void waitWipe(DoomGame g) {
+        for (int i = 0; i < 200; i++) g.step(World.TIC, in);
+    }
+
+    private DoomGame inE1M1() {
+        DoomGame g = game();
+        key(g, KeyEvent.VK_ESCAPE);           // menu
+        key(g, KeyEvent.VK_ENTER);            // nouvelle partie
+        key(g, KeyEvent.VK_ENTER);            // épisode 1
+        key(g, KeyEvent.VK_ENTER);            // « Fais-moi mal », choisi par défaut
+        return g;
+    }
+
+    // ------------------------------------------------------------------ écran titre et menu
+
+    @Test
+    void le_jeu_commence_sur_l_ecran_titre() {
+        DoomGame g = game();
+        tics(g, 1);
+        assertEquals(DoomGame.State.DEMOSCREEN, g.state);
+        assertFalse(g.menu.active());
+        long colors = java.util.Arrays.stream(g.screen.fb).distinct().count();
+        assertTrue(colors > 20, "TITLEPIC affiché : " + colors + " couleurs");
+        assertFalse(g.grabMouse(), "pas de capture de la souris sur l'écran titre");
+    }
+
+    @Test
+    void n_importe_quelle_touche_ouvre_le_menu_sur_l_ecran_titre() {
+        DoomGame g = game();
+        key(g, KeyEvent.VK_A);
+        assertTrue(g.menu.active());
+    }
+
+    @Test
+    void nouvelle_partie_par_le_menu() {
+        DoomGame g = inE1M1();
+        assertEquals(DoomGame.State.LEVEL, g.state);
+        assertFalse(g.menu.active());
+        assertEquals("E1M1", g.ex.map.name());
+        assertEquals(Skill.MEDIUM, g.ex.skill);
+        assertTrue(g.grabMouse(), "souris capturée en jeu");
+    }
+
+    @Test
+    void choisir_l_episode_3_et_ultra_violence() {
+        DoomGame g = game();
+        key(g, KeyEvent.VK_ESCAPE);
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_DOWN);
+        key(g, KeyEvent.VK_DOWN);
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_DOWN);
+        key(g, KeyEvent.VK_ENTER);
+        assertEquals("E3M1", g.ex.map.name());
+        assertEquals(Skill.HARD, g.ex.skill);
+    }
+
+    @Test
+    void le_cauchemar_demande_confirmation() {
+        DoomGame g = game();
+        key(g, KeyEvent.VK_ESCAPE);
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_N);                 // raccourci : « Nightmare »
+        key(g, KeyEvent.VK_ENTER);
+        assertTrue(g.menu.showingMessage());
+        key(g, KeyEvent.VK_N);                 // non
+        assertNull(g.ex);
+        key(g, KeyEvent.VK_ESCAPE);
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_N);
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_Y);                 // oui
+        assertNotNull(g.ex);
+        assertEquals(Skill.NIGHTMARE, g.ex.skill);
+    }
+
+    @Test
+    void le_menu_met_le_jeu_en_pause() {
+        DoomGame g = inE1M1();
+        int t = g.ex.level.levelTime;
+        tics(g, 10);
+        assertTrue(g.ex.level.levelTime > t);
+        key(g, KeyEvent.VK_ESCAPE);
+        assertTrue(g.menu.active());
+        assertFalse(g.grabMouse(), "souris relâchée dans le menu");
+        t = g.ex.level.levelTime;
+        tics(g, 35);
+        assertEquals(t, g.ex.level.levelTime);
+        key(g, KeyEvent.VK_ESCAPE);
+        tics(g, 10);
+        assertTrue(g.ex.level.levelTime > t);
+    }
+
+    @Test
+    void la_touche_pause() {
+        DoomGame g = inE1M1();
+        key(g, KeyEvent.VK_PAUSE);
+        assertTrue(g.paused);
+        int t = g.ex.level.levelTime;
+        tics(g, 35);
+        assertEquals(t, g.ex.level.levelTime);
+        key(g, KeyEvent.VK_P);
+        assertFalse(g.paused);
+    }
+
+    @Test
+    void une_touche_tapee_dans_le_menu_n_agit_pas_en_jeu() {
+        DoomGame g = inE1M1();
+        tics(g, 40);                           // l'arme est levée
+        g.ex.ps.owned[Weapon.FIST.ordinal()] = true;
+        key(g, KeyEvent.VK_ESCAPE);
+        key(g, KeyEvent.VK_1);                 // dans le menu
+        key(g, KeyEvent.VK_ESCAPE);
+        tics(g, 70);
+        assertEquals(Weapon.PISTOL, g.ex.ps.readyWeapon);
+    }
+
+    @Test
+    void arreter_la_partie_ramene_a_l_ecran_titre() {
+        DoomGame g = inE1M1();
+        key(g, KeyEvent.VK_ESCAPE);
+        key(g, KeyEvent.VK_O);                 // options
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_E);                 // « fin de partie »
+        key(g, KeyEvent.VK_ENTER);
+        assertTrue(g.menu.showingMessage());
+        key(g, KeyEvent.VK_Y);
+        assertEquals(DoomGame.State.DEMOSCREEN, g.state);
+        assertNull(g.ex);
+    }
+
+    @Test
+    void quitter_demande_confirmation_puis_ferme() {
+        DoomGame g = game();
+        key(g, KeyEvent.VK_ESCAPE);
+        key(g, KeyEvent.VK_Q);
+        key(g, KeyEvent.VK_ENTER);
+        assertTrue(g.menu.showingMessage());
+        key(g, KeyEvent.VK_Y);
+        tics(g, 60);
+        assertTrue(quit);
+    }
+
+    @Test
+    void la_sensibilite_de_la_souris_se_regle_dans_les_options() {
+        DoomGame g = inE1M1();
+        double before = g.ex.mouseTurnScale;
+        key(g, KeyEvent.VK_ESCAPE);
+        key(g, KeyEvent.VK_O);
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_DOWN);
+        key(g, KeyEvent.VK_DOWN);
+        key(g, KeyEvent.VK_DOWN);              // « sensibilité »
+        key(g, KeyEvent.VK_RIGHT);
+        key(g, KeyEvent.VK_RIGHT);
+        assertTrue(g.ex.mouseTurnScale > before);
+    }
+
+    @Test
+    void la_partie_est_en_640x400_par_defaut_et_f5_passe_en_320x200() {
+        defaultResolution = true;
+        DoomGame g = inE1M1();
+        assertEquals(640, g.step(World.TIC, in).getWidth());
+        key(g, KeyEvent.VK_F5);
+        assertEquals(320, g.step(World.TIC, in).getWidth());
+        assertEquals(DoomGame.State.LEVEL, g.state, "on reste en jeu");
+        key(g, KeyEvent.VK_ESCAPE);
+        key(g, KeyEvent.VK_O);
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_G);                 // « détail graphique »
+        key(g, KeyEvent.VK_ENTER);
+        assertEquals(640, g.screen.pw);
+    }
+
+    @Test
+    void les_reglages_sont_relus(@TempDir Path dir) {
+        Path f = dir.resolve("jdoom.cfg");
+        Settings s = Settings.load(f);
+        s.mouseSensitivity = 8;
+        s.sfxVolume = 3;
+        s.showMessages = false;
+        s.hiRes = false;
+        s.smoothSprites = false;
+        s.save();
+        Settings r = Settings.load(f);
+        assertEquals(8, r.mouseSensitivity);
+        assertEquals(3, r.sfxVolume);
+        assertFalse(r.showMessages);
+        assertFalse(r.hiRes);
+        assertFalse(r.smoothSprites);
+        assertTrue(Settings.load(dir.resolve("absent.cfg")).smoothSprites, "sprites affinés par défaut");
+        assertTrue(Settings.load(dir.resolve("absent.cfg")).hiRes, "640×400 par défaut");
+        assertEquals(5, Settings.load(dir.resolve("absent.cfg")).mouseSensitivity);
+    }
+
+    // ------------------------------------------------------------------ charger, sauvegarder
+
+    @Test
+    void sauvegarder_par_le_menu_puis_recharger_depuis_l_ecran_titre() {
+        DoomGame g = inE1M1();
+        tics(g, 35 * 2);
+        g.ex.ps.ammo[Weapon.Ammo.CLIP.ordinal()] = 123;
+        double x = g.ex.x, y = g.ex.y;
+        int time = g.ex.level.levelTime;
+        key(g, KeyEvent.VK_ESCAPE);
+        key(g, KeyEvent.VK_S);                 // « sauvegarder »
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_DOWN);              // deuxième emplacement
+        key(g, KeyEvent.VK_ENTER);
+        assertTrue(g.menu.editing());
+        type(g, "debut e1m1");
+        key(g, KeyEvent.VK_ENTER);
+        assertFalse(g.menu.active());
+        assertEquals("DEBUT E1M1", SaveGame.describe(SaveGame.slotFile(saves, 1)));
+
+        tics(g, 35 * 3);                       // on continue, puis on abandonne la partie
+        g.ex.ps.ammo[Weapon.Ammo.CLIP.ordinal()] = 5;
+        g.endGame();
+        tics(g, 5);
+        key(g, KeyEvent.VK_ESCAPE);
+        key(g, KeyEvent.VK_L);                 // « charger »
+        key(g, KeyEvent.VK_ENTER);
+        assertEquals("DEBUT E1M1", g.menu.slotString(1));
+        assertEquals(Texts.EMPTYSTRING, g.menu.slotString(0));
+        key(g, KeyEvent.VK_ENTER);             // emplacement vide : rien
+        assertNull(g.ex);
+        key(g, KeyEvent.VK_DOWN);
+        key(g, KeyEvent.VK_ENTER);
+        assertEquals(DoomGame.State.LEVEL, g.state);
+        assertEquals("E1M1", g.ex.map.name());
+        assertEquals(123, g.ex.ps.ammo[Weapon.Ammo.CLIP.ordinal()]);
+        assertEquals(x, g.ex.x, 1e-9);
+        assertEquals(y, g.ex.y, 1e-9);
+        assertTrue(g.ex.level.levelTime >= time);
+    }
+
+    @Test
+    void echap_annule_la_saisie_du_nom() {
+        DoomGame g = inE1M1();
+        key(g, KeyEvent.VK_F2);
+        key(g, KeyEvent.VK_ENTER);
+        type(g, "abc");
+        key(g, KeyEvent.VK_BACK_SPACE);
+        assertEquals("AB", g.menu.slotString(0));
+        key(g, KeyEvent.VK_ESCAPE);
+        assertFalse(g.menu.editing());
+        assertEquals(Texts.EMPTYSTRING, g.menu.slotString(0));
+        assertNull(SaveGame.describe(SaveGame.slotFile(saves, 0)));
+    }
+
+    @Test
+    void sauvegarde_et_chargement_rapides() {
+        DoomGame g = inE1M1();
+        key(g, KeyEvent.VK_F9);
+        assertTrue(g.menu.showingMessage(), "pas encore d'emplacement rapide");
+        key(g, KeyEvent.VK_SPACE);
+        key(g, KeyEvent.VK_F6);                // premier F6 : choisir l'emplacement
+        assertTrue(g.menu.active());
+        key(g, KeyEvent.VK_ENTER);
+        type(g, "rapide");
+        key(g, KeyEvent.VK_ENTER);
+        assertEquals(0, g.menu.quickSaveSlot());
+        int health = g.ex.ps.health;
+        g.ex.ps.health = 7;
+        key(g, KeyEvent.VK_F9);
+        assertTrue(g.menu.showingMessage());
+        key(g, KeyEvent.VK_Y);
+        assertEquals(health, g.ex.ps.health, "rechargée");
+        key(g, KeyEvent.VK_F6);                // F6 suivants : confirmation puis écrasement
+        assertTrue(g.menu.showingMessage());
+        key(g, KeyEvent.VK_Y);
+        assertEquals("RAPIDE", SaveGame.describe(SaveGame.slotFile(saves, 0)));
+    }
+
+    @Test
+    void on_ne_sauvegarde_pas_sans_partie() {
+        DoomGame g = game();
+        key(g, KeyEvent.VK_ESCAPE);
+        key(g, KeyEvent.VK_S);
+        key(g, KeyEvent.VK_ENTER);
+        assertTrue(g.menu.showingMessage());
+        assertFalse(g.menu.editing());
+    }
+
+    @Test
+    void une_sauvegarde_illisible_affiche_un_message() throws Exception {
+        java.nio.file.Files.writeString(SaveGame.slotFile(saves, 0), "pas une sauvegarde");
+        java.nio.file.Files.createDirectories(saves);
+        // une vraie en-tête d'une autre version
+        try (var out = new java.io.DataOutputStream(java.nio.file.Files.newOutputStream(SaveGame.slotFile(saves, 0)))) {
+            out.writeUTF(SaveGame.MAGIC);
+            out.writeUTF("0.1.0");
+            out.writeUTF("ANCIENNE");
+            out.writeUTF("E1M1");
+        }
+        DoomGame g = game();
+        key(g, KeyEvent.VK_F3);
+        key(g, KeyEvent.VK_ENTER);
+        assertTrue(g.menu.showingMessage());
+        assertNull(g.ex);
+    }
+
+    // ------------------------------------------------------------------ fin de niveau, fin d'épisode
+
+    @Test
+    void la_sortie_mene_a_l_ecran_de_fin_puis_au_niveau_suivant() {
+        DoomGame g = inE1M1();
+        g.ex.ps.owned[Weapon.SHOTGUN.ordinal()] = true;
+        g.ex.world.exit = World.Exit.NORMAL;
+        tics(g, 1);
+        assertEquals(DoomGame.State.INTERMISSION, g.state);
+        assertFalse(g.grabMouse());
+        waitWipe(g);
+        key(g, KeyEvent.VK_SPACE);             // compte d'un coup
+        key(g, KeyEvent.VK_SPACE);             // carte de l'épisode
+        key(g, KeyEvent.VK_SPACE);             // niveau suivant
+        assertEquals(DoomGame.State.LEVEL, g.state);
+        assertEquals("E1M2", g.ex.map.name());
+        assertTrue(g.ex.ps.has(Weapon.SHOTGUN), "on garde ses armes");
+    }
+
+    @Test
+    void l_ecran_de_fin_attend_le_joueur_une_fois_les_comptes_faits() {
+        DoomGame g = inE1M1();
+        g.ex.world.exit = World.Exit.NORMAL;
+        tics(g, 35 * 30);                      // les comptes sont finis depuis longtemps
+        assertEquals(DoomGame.State.INTERMISSION, g.state);
+        key(g, KeyEvent.VK_SPACE);
+        tics(g, 35 * 5);                       // la carte s'affiche 4 s puis on repart
+        assertEquals(DoomGame.State.LEVEL, g.state);
+    }
+
+    @Test
+    void la_sortie_secrete_mene_a_e1m9_puis_a_e1m4() {
+        DoomGame g = game();
+        g.startGame("E1M3", Skill.MEDIUM);
+        waitWipe(g);
+        g.ex.world.exit = World.Exit.SECRET;
+        tics(g, 1);
+        waitWipe(g);
+        for (int i = 0; i < 3; i++) key(g, KeyEvent.VK_SPACE);
+        assertEquals("E1M9", g.ex.map.name());
+        g.ex.world.exit = World.Exit.NORMAL;
+        tics(g, 1);
+        waitWipe(g);
+        for (int i = 0; i < 3; i++) key(g, KeyEvent.VK_SPACE);
+        assertEquals("E1M4", g.ex.map.name());
+    }
+
+    @Test
+    void apres_e1m8_le_texte_de_fin_puis_l_image() {
+        DoomGame g = game();
+        g.startGame("E1M8", Skill.MEDIUM);
+        waitWipe(g);
+        g.ex.world.exit = World.Exit.NORMAL;
+        tics(g, 1);
+        assertEquals(DoomGame.State.FINALE, g.state, "pas d'écran de statistiques après ExM8");
+        tics(g, 35 * 25 + Texts.E1TEXT.length() * 3);
+        long colors = java.util.Arrays.stream(g.screen.fb).distinct().count();
+        assertTrue(colors > 20, "image de fin affichée");
+        key(g, KeyEvent.VK_ESCAPE);
+        assertTrue(g.menu.active(), "le menu reste accessible");
+    }
+
+    // ------------------------------------------------------------------ textes et données
+
+    @Test
+    void les_textes_tiennent_a_l_ecran() {
+        Screen s = new Screen(assets);
+        for (int e = 1; e <= 4; e++) {
+            String[] lines = Texts.episodeEnd(e).split("\n", -1);
+            assertTrue(10 + (lines.length - 1) * 11 + s.fontHeight() <= Screen.H, "épisode " + e + " : " + lines.length + " lignes");
+            for (String l : lines) assertTrue(10 + s.textWidth(l) <= Screen.W, "trop long : " + l + " (" + s.textWidth(l) + ")");
+        }
+        for (String m : new String[]{Texts.NIGHTMARE, Texts.ENDGAME, Texts.SAVEDEAD, Texts.QSAVESPOT,
+            String.format(Texts.QSPROMPT, "X".repeat(23)), String.format(Texts.QLPROMPT, "X".repeat(23)),
+            String.format(Texts.LOADFAILED, "SAUVEGARDE D'UNE AUTRE VERSION"), Texts.QUIT.getFirst() + "\n\n" + Texts.DOSY}) {
+            for (String l : m.split("\n")) assertTrue(s.textWidth(l) <= Screen.W, "trop long : " + l);
+        }
+        for (String q : Texts.QUIT) for (String l : q.split("\n")) assertTrue(s.textWidth(l) <= Screen.W, l);
+    }
+
+    @Test
+    void les_temps_de_reference_viennent_du_dehacked_de_freedoom() {
+        assertEquals(30, Pars.of(wad, 1, 1));
+        assertEquals(690, Pars.of(wad, 1, 7));
+        assertEquals(0, Pars.of(wad, 4, 1), "pas de par pour l'épisode 4");
+    }
+
+    @Test
+    void toutes_les_images_des_menus_et_ecrans_sont_dans_le_wad() {
+        for (String lump : new String[]{"TITLEPIC", "CREDIT", "HELP1", "VICTORY2", "ENDPIC", "PFUB1", "PFUB2", "END0", "END6",
+            "INTERPIC", "WIMAP0", "WIMAP1", "WIMAP2", "M_DOOM", "M_NGAME", "M_OPTION", "M_LOADG", "M_SAVEG", "M_RDTHIS",
+            "M_QUITG", "M_EPISOD", "M_EPI1", "M_EPI4", "M_NEWG", "M_SKILL", "M_JKILL", "M_NMARE", "M_OPTTTL", "M_ENDGAM",
+            "M_MESSG", "M_MSGON", "M_MSGOFF", "M_MSENS", "M_SVOL", "M_SFXVOL", "M_MUSVOL", "M_THERML", "M_THERMM", "M_THERMR",
+            "M_THERMO", "M_SKULL1", "M_SKULL2", "M_PAUSE", "WIF", "WIENTER", "WIOSTK", "WIOSTI", "WISCRT2", "WITIME", "WIPAR",
+            "WIPCNT", "WICOLON", "WISUCKS", "WIMINUS", "WIURH0", "WIURH1", "WISPLAT", "WILV00", "WILV38", "WIA00000", "WIA10400",
+            "WIA20502"}) {
+            assertTrue(assets.hasPicture(lump), lump);
+        }
+    }
+}
