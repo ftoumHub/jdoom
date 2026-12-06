@@ -1,6 +1,6 @@
 # JDoom — feuille de route jusqu'au jeu terminé
 
-Mise à jour : 29/11/2026, après la version 0.8.
+Mise à jour : 06/12/2026, après la version 0.10.
 
 ## État des lieux
 
@@ -9,10 +9,12 @@ sorties fonctionnent. Depuis la 0.6, le combat est en place : monstres, armes, b
 d'état de Doom 1. E1M1 se joue de bout en bout. Depuis la 0.7, le jeu suit le hasard de Doom
 (parties reproductibles), propose les 5 difficultés et tourne en plein écran. Depuis la 0.8, une
 partie se joue sans ligne de commande : écran titre, menus, fins de niveau et d'épisode, en
-640×400 avec sprites affinés.
+640×400 avec sprites affinés. Depuis la 0.10, on sauvegarde et recharge une partie, et chaque
+écran a sa musique.
 
 | Version | Contenu | Sessions |
 | --- | --- | --- |
+| 0.10 | Musique : morceaux de Freedoom par javax.sound.midi, conversion MUS → MIDI, volume réglable, banque SoundFont en option ; avec la sauvegarde de la 0.9 (6 emplacements, F2/F3/F6/F9) | 1 |
 | 0.8 | Déroulé d'une partie : écran titre, menus d'origine, pause, fin de niveau, fin d'épisode (textes traduits), fondu, souris capturée, réglages enregistrés ; rendu 640×400 et sprites/arme affinés par Scale2x | 1 |
 | 0.7 | Fidélité : table P_Random, 5 difficultés (Nightmare complet), infighting compté, âme perdue testée, arme floue en invisibilité, grille des objets (E4M9 ×3 plus rapide), plein écran et fenêtre redimensionnable | 1 |
 | 0.6 | Combat : 10 monstres de Doom 1 avec leur IA, 8 armes, projectiles et explosions, bonus, barre d'état et visage, palettes, grille d'accélération façon BLOCKMAP | 1 |
@@ -27,12 +29,12 @@ partie se joue sans ligne de commande : écran titre, menus, fins de niveau et d
 - [ ] Les 36 niveaux se finissent de bout en bout, sorties secrètes comprises
 - [ ] Armes, monstres et objets de Doom 1 se comportent comme dans l'original
 - [ ] Menus (nouvelle partie, difficulté, options), écrans de fin de niveau et d'épisode
-- [ ] Sauvegarde et chargement d'une partie en cours
-- [ ] Musique et sons
+- [x] Sauvegarde et chargement d'une partie en cours (reste la partie manuelle sous Windows)
+- [x] Musique et sons (reste l'écoute sous Windows)
 - [ ] 60 images par seconde sur un portable courant, fenêtre redimensionnable et plein écran
 - [ ] `mvn package` produit un jar exécutable sur une machine vierge, tests verts en CI
 
-## Jalons restants (7 à 11 sessions)
+## Jalons restants (3 à 5 sessions)
 
 1. [x] **0.6 — Combat dans le moteur** (fait, 1 session). Critère : E1M1 finissable en difficulté moyenne.
 2. [x] **0.7 — Fidélité du gameplay** (fait, 1 session)
@@ -58,17 +60,23 @@ partie se joue sans ligne de commande : écran titre, menus, fins de niveau et d
       et arme affinés par Scale2x (`--nosmooth`) ; l'effet CRT essayé puis retiré
     - Reportés : « Taille de l'écran » (une seule taille de vue), volume de la musique (réglé
       mais sans musique avant 0.10)
-4. [ ] **0.9 — Sauvegarde et chargement** (1 session) — EN RECETTE
+4. [x] **0.9 — Sauvegarde et chargement** (1 session ; publiée avec la 0.10)
     - [x] État complet : World (secteurs, movers, lignes), mobjs, joueur, RNG — sérialisation Java,
       références et ordre des listes conservés (`SaveGame`)
     - [x] Menus Charger / Sauvegarder de Doom (6 emplacements, nom saisi), F2/F3, F6/F9
     - [x] Critère vérifié par `SaveGameTest` : 12 s de combat en Ultra-Violence sur E1M1,
       sauvegarde, puis la partie rechargée reste identique à l'originale 15 s plus tard
     - [ ] Partie manuelle sous Windows
-5. [ ] **0.10 — Musique** (1 session) — PROCHAIN
-    - MUS → MIDI, lecture par `javax.sound.midi`
-    - Critère : chaque niveau a sa musique, réglable
-6. [ ] **0.11 — Affichage et performance** (1 session)
+5. [x] **0.10 — Musique** (fait, 1 session)
+    - [x] MUS → MIDI (`wad.Mus`, d'après mus2mid.c) ; les lumps de Freedoom sont déjà en MIDI
+    - [x] Lecture par `javax.sound.midi` sur un fil à part (`MusicPlayer`), volume par canal
+      comme I_SetMusicVolume, banque SoundFont en option (`--soundfont`, `~/.jdoom/soundfont.sf2`)
+    - [x] Morceaux comme s_sound.c : titre, niveaux, fin de niveau, fin d'épisode, lapin ;
+      pas relancé sur la même carte ; arrêté par la pause ; épisode 4 avec les morceaux de Freedoom
+    - [x] Critère vérifié par `DoomGameTest` (morceau de chaque écran, volume par le menu) et
+      `MusTest` (les 40 morceaux de Freedoom se lisent)
+    - [ ] Écoute sous Windows (pas de sortie son sous WSL)
+6. [ ] **0.11 — Affichage et performance** (1 session) — PROCHAIN
     - Interpolation entre tics, gamma (plein écran et fenêtre redimensionnable faits en 0.7,
       rendu 640×400 en 0.8)
     - Critère : 60 images/s stables sur la carte la plus lourde

@@ -31,7 +31,7 @@ tournent vraiment (WAD dans `target/freedoom/…` ou `-Djdoom.wad=`).
 | `play` | Acteurs : tables d'info.c (`Info`, `State`, `MobjType`, `Weapon`), physique, combat, IA, armes, bonus | info.c, p_mobj.c, p_map.c, p_enemy.c, p_pspr.c, p_inter.c |
 | `render` | Rendu BSP 320×200 indexé, sprites, barre d'état | r_*.c, st_stuff.c |
 | `ui` | Menus, écran de fin de niveau, fin d'épisode, textes français, temps de référence, réglages | m_menu.c, wi_stuff.c, f_finale.c, m_misc.c |
-| racine | `Main` (options), `DoomGame` (déroulé : titre, niveau, fin de niveau, fin d'épisode, pause, fondu), `Window` (fenêtre, plein écran, souris capturée, boucle), `MapExplorer` (le joueur : entrées, déplacement, enchaînement des niveaux), `AutomapView`, `SoundPlayer` | g_game.c, p_user.c, am_map.c |
+| racine | `Main` (options), `DoomGame` (déroulé : titre, niveau, fin de niveau, fin d'épisode, pause, fondu), `Window` (fenêtre, plein écran, souris capturée, boucle), `MapExplorer` (le joueur : entrées, déplacement, enchaînement des niveaux), `AutomapView`, `SoundPlayer`, `Music`/`MusicPlayer` (musique par javax.sound.midi ; `wad.Mus` : MUS → MIDI) | g_game.c, p_user.c, am_map.c, s_sound.c |
 
 `Game`, `Entity`, `Level`, `GameMap`, `Renderer`, `Hud` : prototype en grille du palier 1 (`--grid`), à ne plus faire évoluer.
 
@@ -56,7 +56,7 @@ tournent vraiment (WAD dans `target/freedoom/…` ou `-Djdoom.wad=`).
 ## Points d'attention connus
 
 - Le build exige un **JDK 21** (`sdk use java 21.0.2-open` si le shell est sur un autre JDK) :
-  avec le JDK 17, la compilation échoue sur `release 21`. `mvn clean install` passe (106 tests, WAD
+  avec le JDK 17, la compilation échoue sur `release 21`. `mvn clean install` passe (121 tests, WAD
   téléchargé). Toujours fixer la version des plugins Maven dans le pom : sans version, Maven 3.8
   prend des plugins anciens (le `maven-compiler-plugin` 3.1 ignorait `maven.compiler.release`).
 - Un état de 0 tic n'est jamais affiché et son image peut manquer dans Freedoom (ex. `S_LIGHTDONE`,
@@ -89,3 +89,8 @@ tournent vraiment (WAD dans `target/freedoom/…` ou `-Djdoom.wad=`).
   `SaveGameTest` vérifie qu'une partie rechargée en plein combat se déroule à l'identique.
 - Tous les textes affichés passent par la police STCFN : majuscules sans accents (`ui.Texts`).
 - Sous WSL, Java n'a pas de sortie son (ni ALSA ni PulseAudio) : jouer avec le Java de Windows.
+- Musique : `DoomGame.updateMusic` demande à chaque pas le morceau de l'écran ; `Music.change`
+  ignore le morceau déjà en cours (S_ChangeMusic). Les tests passent un enregistreur
+  (`DoomGame.setMusic`) ; `MusicPlayer` travaille sur un fil à part et se coupe sans sortie audio.
+- Vu une fois sous WSL : Maven coincé plus de 20 min dans `IncrementalBuildHelper` à supprimer
+  `target/classes` (cause non élucidée ; un `java.exe` Windows tournait). Le tuer et relancer.

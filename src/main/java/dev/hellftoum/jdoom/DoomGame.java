@@ -48,6 +48,7 @@ public final class DoomGame implements Main.Scene, Menu.Host {
     private final boolean noMonsters;
     private Game.Sfx sfx = Game.Sfx.NONE;
     private SoundPlayer soundPlayer;
+    private Music music = Music.NONE;
 
     Screen screen;
     final Menu menu;
@@ -100,6 +101,7 @@ public final class DoomGame implements Main.Scene, Menu.Host {
                 ? new SoundPlayer.Ear(0, 0, 1, 0, 64)
                 : new SoundPlayer.Ear(ex.x, ex.y, Math.sin(ex.angle), -Math.cos(ex.angle), 64));
             sfx = soundPlayer;
+            music = new MusicPlayer(wad, settings.soundFontPath());
         }
         applySettings();
         advancePage();
@@ -131,6 +133,13 @@ public final class DoomGame implements Main.Scene, Menu.Host {
         finale = null;
         state = State.LEVEL;
         forceWipe = true;
+    }
+
+    /** Remplace la musique (tests : un enregistreur des demandes). */
+    public void setMusic(Music m) {
+        this.music = m;
+        applySettings();
+        updateMusic();
     }
 
     public void setSaveDirectory(Path dir) {
@@ -241,6 +250,7 @@ public final class DoomGame implements Main.Scene, Menu.Host {
 
     private void applySettings() {
         if (soundPlayer != null) soundPlayer.setVolume(settings.sfxVolume);
+        music.setVolume(settings.musicVolume);
         if (ex != null) ex.mouseTurnScale = settings.mouseTurnScale();
     }
 
@@ -253,6 +263,12 @@ public final class DoomGame implements Main.Scene, Menu.Host {
 
     @Override
     public BufferedImage step(double dt, Input in) {
+        BufferedImage img = advance(dt, in);
+        updateMusic();
+        return img;
+    }
+
+    private BufferedImage advance(double dt, Input in) {
         if (wipe.active()) {
             // le fondu bloque tout, comme la boucle de D_Display ; les touches attendent leur tour
             ticAccumulator += dt;
@@ -376,6 +392,34 @@ public final class DoomGame implements Main.Scene, Menu.Host {
         pageIndex = (pageIndex + 1) % PAGES.length;
         pageTic = PAGE_TICS[pageIndex];
         if (pageIndex != 0 || drawnState != null) forceWipe = true;
+    }
+
+    // ================================================================== musique
+
+    /**
+     * La musique de l'écran en cours, demandée à chaque pas ; {@link Music#change} ne relance pas
+     * un morceau déjà en cours (S_ChangeMusic), si bien qu'une mort ou un chargement sur la même
+     * carte ne la reprend pas au début.
+     * <ul>
+     *   <li>écran titre : D_INTRO, une fois (D_DoAdvanceDemo, page TITLEPIC) ;</li>
+     *   <li>niveau : D_ExMy en boucle (S_Start) ;</li>
+     *   <li>fin de niveau : D_INTER en boucle (WI_Start) ;</li>
+     *   <li>fin d'épisode : D_VICTOR en boucle (F_StartFinale), puis D_BUNNY une fois quand
+     *       le lapin de l'épisode 3 défile (F_Ticker).</li>
+     * </ul>
+     * La pause (et non le menu) arrête la musique, comme S_PauseSound.
+     */
+    private void updateMusic() {
+        switch (state) {
+            case DEMOSCREEN -> music.change("D_INTRO", false);
+            case LEVEL -> music.change(Music.levelLump(ex.map.name(), wad::has), true);
+            case INTERMISSION -> music.change("D_INTER", true);
+            case FINALE -> {
+                if (finale.episode() == 3 && finale.showingPicture()) music.change("D_BUNNY", false);
+                else music.change("D_VICTOR", true);
+            }
+        }
+        music.pause(paused && state == State.LEVEL);
     }
 
     // ================================================================== fin de niveau

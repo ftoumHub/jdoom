@@ -40,7 +40,7 @@ public final class SaveGame implements Serializable {
 
     static final String MAGIC = "JDOOMSAV";
     /** Change à chaque version : une sauvegarde d'une autre version est refusée proprement. */
-    static final String FORMAT = "0.9.0";
+    static final String FORMAT = "0.10.0";
     /** Six emplacements, comme le menu de Doom (load_end). */
     public static final int SLOTS = 6;
     /** SAVESTRINGSIZE de Doom, fin de chaîne comprise. */

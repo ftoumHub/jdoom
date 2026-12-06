@@ -23,6 +23,8 @@ public final class Settings {
     public boolean hiRes = true;
     /** Sprites des objets et arme affinés (Scale2x deux fois). */
     public boolean smoothSprites = true;
+    /** Banque d'instruments SoundFont (.sf2) pour la musique ; vide : {@code ~/.jdoom/soundfont.sf2} s'il existe. */
+    public String soundFont = "";
 
     private final Path file;
 
@@ -55,6 +57,7 @@ public final class Settings {
         s.showMessages = read(p, "show_messages", 1, 0, 1) == 1;
         s.hiRes = read(p, "hires", 1, 0, 1) == 1;
         s.smoothSprites = read(p, "smooth_sprites", 1, 0, 1) == 1;
+        s.soundFont = p.getProperty("soundfont", "").trim();
         return s;
     }
 
@@ -76,6 +79,7 @@ public final class Settings {
         p.setProperty("show_messages", showMessages ? "1" : "0");
         p.setProperty("hires", hiRes ? "1" : "0");
         p.setProperty("smooth_sprites", smoothSprites ? "1" : "0");
+        p.setProperty("soundfont", soundFont);
         try {
             Files.createDirectories(file.getParent());
             try (Writer w = Files.newBufferedWriter(file)) {
@@ -84,6 +88,13 @@ public final class Settings {
         } catch (IOException e) {
             System.err.println("Réglages non enregistrés : " + e.getMessage());
         }
+    }
+
+    /** La banque SoundFont à charger, ou {@code null} pour les instruments du JDK. */
+    public Path soundFontPath() {
+        if (!soundFont.isBlank()) return Path.of(soundFont);
+        Path def = Path.of(System.getProperty("user.home"), ".jdoom", "soundfont.sf2");
+        return Files.isRegularFile(def) ? def : null;
     }
 
     /** Facteur de rotation de la souris : 0,004 rad par pixel à la sensibilité 5, comme jusqu'ici. */

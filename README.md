@@ -8,21 +8,22 @@ le format WAD de Doom), lus directement depuis `freedoom1.wad`.
 
 ```bash
 mvn package                      # télécharge Freedoom (une fois) + compile + tests
-java -jar target/jdoom-0.8.0.jar                 # écran titre et menu
-java -jar target/jdoom-0.8.0.jar --map E2M1      # directement dans un niveau
-java -jar target/jdoom-0.8.0.jar --nomonsters    # visite sans monstres
-java -jar target/jdoom-0.8.0.jar --skill 4       # E1M1 en difficulté 1 à 5 (3 par défaut, 5 = cauchemar)
-java -jar target/jdoom-0.8.0.jar --fullscreen    # démarre en plein écran
-java -jar target/jdoom-0.8.0.jar --lowres        # 320×200 comme Doom (640×400 par défaut)
-java -jar target/jdoom-0.8.0.jar --nosmooth      # sprites et arme d'origine, sans affinage
-java -jar target/jdoom-0.8.0.jar --grid          # le prototype en grille du palier 1
+java -jar target/jdoom-0.10.0.jar                 # écran titre et menu
+java -jar target/jdoom-0.10.0.jar --map E2M1      # directement dans un niveau
+java -jar target/jdoom-0.10.0.jar --nomonsters    # visite sans monstres
+java -jar target/jdoom-0.10.0.jar --skill 4       # E1M1 en difficulté 1 à 5 (3 par défaut, 5 = cauchemar)
+java -jar target/jdoom-0.10.0.jar --fullscreen    # démarre en plein écran
+java -jar target/jdoom-0.10.0.jar --lowres        # 320×200 comme Doom (640×400 par défaut)
+java -jar target/jdoom-0.10.0.jar --nosmooth      # sprites et arme d'origine, sans affinage
+java -jar target/jdoom-0.10.0.jar --soundfont gm.sf2   # instruments de la musique (banque SoundFont)
+java -jar target/jdoom-0.10.0.jar --grid          # le prototype en grille du palier 1
 ```
 
 Le WAD est cherché dans cet ordre : `--wad <chemin>`, `-Djdoom.wad=…`, `$JDOOM_WAD`,
 `./freedoom1.wad`, `./wad/freedoom1.wad`, `target/freedoom/freedoom-0.13.0/freedoom1.wad`
 (téléchargé par Maven), puis `~/.jdoom/freedoom1.wad`.
 
-Capture sans fenêtre : `java -jar target/jdoom-0.8.0.jar --map E1M1 --screenshot shot.png` (sans
+Capture sans fenêtre : `java -jar target/jdoom-0.10.0.jar --map E1M1 --screenshot shot.png` (sans
 `--map`, c'est l'écran titre qui est capturé).
 
 Les réglages du menu (sensibilité de la souris, volumes, messages) sont gardés dans
@@ -88,6 +89,22 @@ lumières, interrupteurs), monstres avec leur cible, projectiles, joueur, et le 
 Recharger une partie sauvegardée en plein combat redonne exactement la même suite. Comme dans
 Doom, une sauvegarde ne se relit qu'avec la version du jeu qui l'a écrite.
 
+## Musique (0.10)
+
+Chaque niveau a sa musique, celle de Freedoom (lumps `D_E1M1`…), jouée par le synthétiseur MIDI
+de Java (`javax.sound.midi`), sans rien installer. Comme dans Doom : le thème du titre une fois,
+la musique du niveau en boucle (une mort ou un chargement sur la même carte ne la relance pas),
+celle de fin de niveau, celle de fin d'épisode puis du lapin de l'épisode 3 ; la pause l'arrête,
+le menu non. Le volume se règle dans Options → Volume du son (0 à 15, 8 par défaut).
+
+- Les morceaux au format MUS de Doom sont convertis en MIDI à la volée (ceux de Freedoom sont
+  déjà en MIDI).
+- Les instruments par défaut de Java sont sommaires : pour un meilleur rendu, donner une banque
+  General MIDI au format SoundFont (`--soundfont fichier.sf2`, réglage `soundfont` de
+  `jdoom.cfg`, ou simplement `~/.jdoom/soundfont.sf2`) — par exemple GeneralUser GS ou FluidR3_GM.
+- Épisode 4 : Doom y rejouait des morceaux des épisodes 1 à 3 ; Freedoom a ses propres morceaux,
+  qu'on joue.
+
 ## Combat (0.6)
 
 Les acteurs reprennent info.c, p_enemy.c, p_pspr.c, p_inter.c et p_map.c :
@@ -131,7 +148,7 @@ Les acteurs reprennent info.c, p_enemy.c, p_pspr.c, p_inter.c et p_map.c :
 ## Se promener en 3D dans les cartes du WAD
 
 ```bash
-java -jar target/jdoom-0.8.0.jar --map E1M1
+java -jar target/jdoom-0.10.0.jar --map E1M1
 ```
 
 Rendu 3D des 36 cartes de Freedoom par parcours de l'arbre BSP du WAD, à la manière de Doom :
@@ -174,7 +191,7 @@ silhouettes des *drawsegs*. Le rendu est identique, le code plus court ; une ima
 ## Automap et règles de déplacement
 
 ```bash
-java -jar target/jdoom-0.8.0.jar --map E1M1
+java -jar target/jdoom-0.10.0.jar --map E1M1
 # ou
 mvn compile exec:java -Dexec.args="--map E1M1"
 ```
@@ -260,6 +277,7 @@ libre. Les portes sont donc fermées pour l'instant.
 | `render.BspRenderer` | Rendu 3D par BSP : murs, sols, plafonds, ciel, sprites, textures transparentes |
 | `render.ThingSprites` | Apparence au repos de chaque type d'objet |
 | `SoundPlayer`     | javax.sound, volume et panoramique selon la position |
+| `Music` / `MusicPlayer` / `wad.Mus` | Choix du morceau (s_sound.c), lecture par javax.sound.midi et volume, conversion MUS → MIDI |
 
 ## Paliers suivants
 
@@ -269,4 +287,5 @@ libre. Les portes sont donc fermées pour l'instant.
 - ~~Armes, monstres et objets placés d'après les THINGS de la carte~~ (fait)
 - ~~Fidélité du gameplay : hasard d'origine, difficultés, infighting, grille des objets~~ (fait)
 - ~~Interface : écran titre, menus, fin de niveau, fin d'épisode, fondu, souris capturée~~ (fait)
-- Voir la feuille de route : sauvegarde, musique, affichage, recette
+- ~~Sauvegarde et chargement, musique~~ (fait)
+- Voir la feuille de route : affichage, recette

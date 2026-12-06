@@ -20,7 +20,7 @@ import java.util.Optional;
  * <pre>
  *   java -jar jdoom.jar [--wad freedoom1.wad] [--map E1M1] [--skill 1..5] [--nomonsters]
  *                       [--fullscreen] [--lowres | --hires] [--smooth | --nosmooth]
- *                       [--screenshot fichier.png] [--grid]
+ *                       [--soundfont instruments.sf2] [--screenshot fichier.png] [--grid]
  * </pre>
  * Sans {@code --map} ni {@code --skill} : l'écran titre et le menu ({@link DoomGame}).
  * Le rendu 320×200 est affiché en 4:3 (pixels plus hauts que larges, comme sur l'écran
@@ -41,7 +41,7 @@ public final class Main {
     }
 
     public static void main(String[] args) throws Exception {
-        String wadArg = null, shot = null, mapName = null;
+        String wadArg = null, shot = null, mapName = null, soundFont = null;
         boolean grid = false, noMonsters = false, fullScreen = false, autoStart = false;
         Boolean hiRes = null, smooth = null;
         Skill skill = Skill.MEDIUM;
@@ -56,6 +56,7 @@ public final class Main {
                 case "--nosmooth" -> smooth = false;
                 case "--smooth" -> smooth = true;
                 case "--wad" -> { wadArg = next; i++; }
+                case "--soundfont" -> { soundFont = next; i++; }
                 case "--screenshot" -> { shot = next; i++; }
                 case "--map" -> { mapName = next == null ? mapName : next.toUpperCase(); i++; }
                 case "--skill" -> {
@@ -92,6 +93,7 @@ public final class Main {
             Settings settings = shot == null ? Settings.load(Settings.defaultFile()) : new Settings();
             if (hiRes != null) settings.hiRes = hiRes;            // remplacent le réglage enregistré
             if (smooth != null) settings.smoothSprites = smooth;
+            if (soundFont != null) settings.soundFont = soundFont;
             DoomGame game = new DoomGame(wad, assets, settings, shot == null, noMonsters, () -> System.exit(0));
             // -warp / -skill de Doom : on entre directement dans le niveau, sinon l'écran titre
             if (mapName != null || autoStart) game.startGame(mapName != null ? mapName : "E1M1", skill);

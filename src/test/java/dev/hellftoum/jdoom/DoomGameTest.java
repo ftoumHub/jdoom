@@ -433,6 +433,141 @@ class DoomGameTest {
         assertTrue(g.menu.active(), "le menu reste accessible");
     }
 
+    // ------------------------------------------------------------------ musique (0.10)
+
+    /** Enregistre les demandes faites à la musique, avec la règle de S_ChangeMusic. */
+    static final class MusicLog implements Music {
+        String playing;
+        boolean loop, paused;
+        int volume = -1;
+        final java.util.List<String> started = new java.util.ArrayList<>();
+
+        @Override
+        public void change(String lump, boolean loop) {
+            if (lump == null || lump.equals(playing)) return;
+            playing = lump;
+            this.loop = loop;
+            started.add(lump);
+        }
+
+        @Override
+        public void pause(boolean p) {
+            paused = p;
+        }
+
+        @Override
+        public void setVolume(int v) {
+            volume = v;
+        }
+    }
+
+    private MusicLog music(DoomGame g) {
+        MusicLog m = new MusicLog();
+        g.setMusic(m);
+        return m;
+    }
+
+    @Test
+    void chaque_ecran_a_sa_musique() {
+        DoomGame g = game();
+        MusicLog m = music(g);
+        tics(g, 1);
+        assertEquals("D_INTRO", m.playing);
+        assertFalse(m.loop, "le thème du titre ne se joue qu'une fois");
+        tics(g, 35 * 15);                      // TITLEPIC, CREDIT, TITLEPIC : pas relancé
+        assertEquals(java.util.List.of("D_INTRO"), m.started);
+
+        key(g, KeyEvent.VK_ESCAPE);
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_ENTER);
+        assertEquals("D_E1M1", m.playing);
+        assertTrue(m.loop);
+
+        g.ex.world.exit = World.Exit.NORMAL;
+        tics(g, 1);
+        assertEquals("D_INTER", m.playing, "fin de niveau");
+        assertTrue(m.loop);
+        waitWipe(g);
+        for (int i = 0; i < 3; i++) key(g, KeyEvent.VK_SPACE);
+        assertEquals("E1M2", g.ex.map.name());
+        assertEquals("D_E1M2", m.playing);
+
+        g.endGame();
+        tics(g, 1);
+        assertEquals("D_INTRO", m.playing, "retour au titre");
+        assertEquals(java.util.List.of("D_INTRO", "D_E1M1", "D_INTER", "D_E1M2", "D_INTRO"), m.started);
+    }
+
+    @Test
+    void mourir_ou_recharger_sur_la_meme_carte_ne_relance_pas_la_musique() {
+        DoomGame g = inE1M1();
+        MusicLog m = music(g);
+        tics(g, 1);
+        g.ex.restartLevel();                    // Espace après la mort
+        tics(g, 5);
+        assertEquals(java.util.List.of("D_E1M1"), m.started);
+    }
+
+    @Test
+    void la_pause_arrete_la_musique_mais_pas_le_menu() {
+        DoomGame g = inE1M1();
+        MusicLog m = music(g);
+        key(g, KeyEvent.VK_P);
+        assertTrue(m.paused);
+        key(g, KeyEvent.VK_P);
+        assertFalse(m.paused);
+        key(g, KeyEvent.VK_ESCAPE);
+        assertTrue(g.menu.active());
+        assertFalse(m.paused, "la musique continue sous le menu, comme dans Doom");
+    }
+
+    @Test
+    void la_fin_de_l_episode_3_joue_victor_puis_le_lapin() {
+        DoomGame g = game();
+        MusicLog m = music(g);
+        g.startGame("E3M8", Skill.MEDIUM);
+        waitWipe(g);
+        assertEquals("D_E3M8", m.playing);
+        g.ex.world.exit = World.Exit.NORMAL;
+        tics(g, 1);
+        assertEquals("D_VICTOR", m.playing);
+        assertTrue(m.loop);
+        tics(g, 35 * 10 + Texts.episodeEnd(3).length() * 3);
+        assertEquals("D_BUNNY", m.playing, "le lapin défile");
+        assertFalse(m.loop);
+    }
+
+    @Test
+    void l_episode_4_joue_les_morceaux_de_freedoom() {
+        DoomGame g = game();
+        MusicLog m = music(g);
+        g.startGame("E4M2", Skill.MEDIUM);
+        tics(g, 1);
+        assertEquals("D_E4M2", m.playing);
+        assertEquals("D_E3M2", Music.levelLump("E4M2", lump -> false), "sans D_E4M2 : spmus de Doom");
+        assertEquals("D_E1M9", Music.levelLump("E4M9", lump -> false));
+        assertNull(Music.levelLump("MAP01", lump -> true));
+    }
+
+    @Test
+    void le_volume_de_la_musique_se_regle_dans_le_menu() {
+        DoomGame g = game();
+        MusicLog m = music(g);
+        assertEquals(8, m.volume, "8 par défaut, comme Doom");
+        key(g, KeyEvent.VK_ESCAPE);
+        key(g, KeyEvent.VK_O);                 // options (la lettre choisit, Entrée valide)
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_S);                 // volume du son
+        key(g, KeyEvent.VK_ENTER);
+        key(g, KeyEvent.VK_M);                 // musique
+        key(g, KeyEvent.VK_RIGHT);
+        key(g, KeyEvent.VK_RIGHT);
+        assertEquals(10, m.volume);
+        key(g, KeyEvent.VK_LEFT);
+        assertEquals(9, m.volume);
+    }
+
     // ------------------------------------------------------------------ textes et données
 
     @Test
