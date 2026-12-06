@@ -55,9 +55,13 @@ final class Window {
     private final Robot robot = createRobot();
     private volatile boolean grabbed;
 
-    /** À appeler sur le thread de Swing. */
-    Window(String title, Main.Scene scene, boolean fullScreen) {
+    /** Images par seconde au plus ; 0 : la fréquence de l'écran. */
+    private final int maxFps;
+
+    /** À appeler sur le thread de Swing. {@code maxFps} : 0 pour suivre la fréquence de l'écran. */
+    Window(String title, Main.Scene scene, boolean fullScreen, int maxFps) {
         this.scene = scene;
+        this.maxFps = maxFps;
         frame = new JFrame(title);
         canvas.setPreferredSize(new Dimension(WIDTH, HEIGHT));
         canvas.setBackground(Color.BLACK);
@@ -196,9 +200,34 @@ final class Window {
 
     // ================================================================== boucle
 
+    /**
+     * Cadence d'affichage : celle demandée, sinon la fréquence de l'écran (70 Hz, celle du mode
+     * VGA de Doom, si elle est inconnue). Les tics restent à 35 Hz : les images intermédiaires
+     * sont interpolées par le rendu.
+     */
+    static int frameRate(int maxFps, int screenHz) {
+        if (maxFps > 0) return maxFps;
+        return screenHz > 0 ? screenHz : 70;
+    }
+
+    private int screenRefreshRate() {
+        try {
+            return frame.getGraphicsConfiguration().getDevice().getDisplayMode().getRefreshRate();
+        } catch (RuntimeException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * La boucle : une image par échéance. Les échéances sont absolues (la suivante = la
+     * précédente + une période), si bien qu'un réveil en retard ne décale pas les suivantes ; on
+     * dort jusqu'à 1 ms de l'échéance, puis on attend activement le reste, car la précision de
+     * {@code Thread.sleep} varie selon le système. Une image très en retard recale l'horloge.
+     */
     private void run() {
+        final long frameNs = 1_000_000_000L / frameRate(maxFps, screenRefreshRate());
         long last = System.nanoTime();
-        final long frameNs = 1_000_000_000L / 70;
+        long deadline = last;
         while (true) {
             long now = System.nanoTime();
             double dt = Math.min(0.05, (now - last) / 1e9);
@@ -208,15 +237,19 @@ final class Window {
             present(image);
             updateGrab();
 
-            long sleep = frameNs - (System.nanoTime() - now);
-            if (sleep > 0) {
-                try {
-                    Thread.sleep(sleep / 1_000_000, (int) (sleep % 1_000_000));
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
+            deadline += frameNs;
+            long wait = deadline - System.nanoTime();
+            if (wait < -frameNs) {
+                deadline = System.nanoTime();             // trop en retard : on repart d'ici
+                continue;
             }
+            try {
+                if (wait > 2_000_000) Thread.sleep((wait - 1_000_000) / 1_000_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            while (System.nanoTime() < deadline) Thread.onSpinWait();
         }
     }
 

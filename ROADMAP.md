@@ -1,6 +1,6 @@
 # JDoom — feuille de route jusqu'au jeu terminé
 
-Mise à jour : 06/12/2026, après la version 0.10.
+Mise à jour : 06/12/2026, après la version 0.11.
 
 ## État des lieux
 
@@ -10,10 +10,12 @@ d'état de Doom 1. E1M1 se joue de bout en bout. Depuis la 0.7, le jeu suit le h
 (parties reproductibles), propose les 5 difficultés et tourne en plein écran. Depuis la 0.8, une
 partie se joue sans ligne de commande : écran titre, menus, fins de niveau et d'épisode, en
 640×400 avec sprites affinés. Depuis la 0.10, on sauvegarde et recharge une partie, et chaque
-écran a sa musique.
+écran a sa musique. Depuis la 0.11, l'image suit la fréquence de l'écran (objets, portes et arme
+interpolés entre deux tics) et le gamma se règle.
 
 | Version | Contenu | Sessions |
 | --- | --- | --- |
+| 0.11 | Affichage : images entre deux tics (objets, sols, plafonds, murs qui défilent, arme), cadence de l'écran, gamma de Doom (F12), images/s à l'écran, mesure `--bench` | 1 |
 | 0.10 | Musique : morceaux de Freedoom par javax.sound.midi, conversion MUS → MIDI, volume réglable, banque SoundFont en option ; avec la sauvegarde de la 0.9 (6 emplacements, F2/F3/F6/F9) | 1 |
 | 0.8 | Déroulé d'une partie : écran titre, menus d'origine, pause, fin de niveau, fin d'épisode (textes traduits), fondu, souris capturée, réglages enregistrés ; rendu 640×400 et sprites/arme affinés par Scale2x | 1 |
 | 0.7 | Fidélité : table P_Random, 5 difficultés (Nightmare complet), infighting compté, âme perdue testée, arme floue en invisibilité, grille des objets (E4M9 ×3 plus rapide), plein écran et fenêtre redimensionnable | 1 |
@@ -32,9 +34,10 @@ partie se joue sans ligne de commande : écran titre, menus, fins de niveau et d
 - [x] Sauvegarde et chargement d'une partie en cours (reste la partie manuelle sous Windows)
 - [x] Musique et sons (reste l'écoute sous Windows)
 - [ ] 60 images par seconde sur un portable courant, fenêtre redimensionnable et plein écran
+  (calcul mesuré à 3,3 ms par image sur E4M9 ; reste à le voir sous Windows)
 - [ ] `mvn package` produit un jar exécutable sur une machine vierge, tests verts en CI
 
-## Jalons restants (3 à 5 sessions)
+## Jalons restants (2 à 3 sessions)
 
 1. [x] **0.6 — Combat dans le moteur** (fait, 1 session). Critère : E1M1 finissable en difficulté moyenne.
 2. [x] **0.7 — Fidélité du gameplay** (fait, 1 session)
@@ -76,11 +79,21 @@ partie se joue sans ligne de commande : écran titre, menus, fins de niveau et d
     - [x] Critère vérifié par `DoomGameTest` (morceau de chaque écran, volume par le menu) et
       `MusTest` (les 40 morceaux de Freedoom se lisent)
     - [ ] Écoute sous Windows (pas de sortie son sous WSL)
-6. [ ] **0.11 — Affichage et performance** (1 session) — PROCHAIN
-    - Interpolation entre tics, gamma (plein écran et fenêtre redimensionnable faits en 0.7,
-      rendu 640×400 en 0.8)
-    - Critère : 60 images/s stables sur la carte la plus lourde
-7. [ ] **1.0 — Recette et distribution** (2 à 3 sessions)
+6. [x] **0.11 — Affichage et performance** (fait, 1 session)
+    - [x] Interpolation entre tics : objets (`Mobj.renderX`), sols et plafonds
+      (`RenderMap.interpolate`, la vue suit l'ascenseur), murs qui défilent, arme ; sauts de
+      téléporteur non interpolés ; `--nointerp`. Le joueur et la souris étaient déjà par image
+    - [x] Cadence calée sur la fréquence de l'écran, échéances absolues (`--fps`, `max_fps`)
+    - [x] Gamma : les 5 tables de v_video.c (formule vérifiée sur les 1 280 valeurs), F12
+      (F11 reste le plein écran), `usegamma`
+    - [x] Mesure `--bench` tous monstres réveillés, en 640×400 : E4M9 3,3 ms/image (99 % sous
+      6,6 ms), E2M9 2,6, E1M1 2,4 ; 1,4 ms sur E4M9 en 320×200. Pas d'optimisation nécessaire
+    - [x] Critère vérifié par `DoomGameTest` (la partie reste identique tic pour tic avec et
+      sans interpolation, sur des cadences de 60, 70, 144 Hz et irrégulières) et
+      `InterpolationTest`
+    - [ ] 60 images/s vues sous Windows (fenêtre et plein écran)
+    - Reporté : « Taille de l'écran » (bordure autour d'une vue réduite)
+7. [ ] **1.0 — Recette et distribution** (2 à 3 sessions) — PROCHAIN
     - Build Maven réel (passe en local depuis la 0.6), GitHub Actions, `jpackage`, mentions de licence Freedoom
     - Test « sortie atteignable » par niveau, partie complète des 4 épisodes
     - Critère : toutes les cases de « jeu terminé » sont cochées
@@ -92,7 +105,7 @@ partie se joue sans ligne de commande : écran titre, menus, fins de niveau et d
 | Build Maven cassé par l'environnement (JDK ≠ 21, plugins sans version) — premier `mvn clean install` réussi le 29/11/2026 | `mvn package` à chaque version ; versions des plugins fixées dans le pom |
 | Ressenti non testé par un humain (vitesses, difficulté) | Partie manuelle après chaque jalon |
 | IA simplifiée par endroits | Comparer à p_enemy.c au jalon 0.7 |
-| Cartes lourdes (E2M9, E4M9) | Mesure tous monstres réveillés à chaque jalon (0.7 : 0,34 ms/tic sur E4M9) |
+| Cartes lourdes (E2M9, E4M9) | `--bench` à chaque jalon (0.11 : 3,3 ms par image sur E4M9 en 640×400) |
 
 ## Hors périmètre (après 1.0)
 

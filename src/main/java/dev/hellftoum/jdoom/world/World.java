@@ -79,6 +79,11 @@ public final class World implements java.io.Serializable {
     public final int[] floorH, ceilH, light, special, tag;
     public final String[] floorPic, ceilPic;
     public final int[] sideXOffset;
+    /**
+     * Hauteurs et décalages au début du tic en cours, pour dessiner entre deux tics (voir
+     * {@code RenderMap.interpolate}) ; recopiés au début de chaque {@link #tick}.
+     */
+    public final int[] prevFloorH, prevCeilH, prevSideXOffset;
     public final String[] sideUpper, sideMiddle, sideLower;
     public final int[] lineSpecial;
     public final List<WorldThing> things = new ArrayList<>();
@@ -131,6 +136,9 @@ public final class World implements java.io.Serializable {
             sideXOffset[i] = s.xOffset();
             sideUpper[i] = s.upper(); sideMiddle[i] = s.middle(); sideLower[i] = s.lower();
         }
+        prevFloorH = floorH.clone();
+        prevCeilH = ceilH.clone();
+        prevSideXOffset = sideXOffset.clone();
         List<Linedef> lines = map.linedefs();
         lineSpecial = new int[lines.size()];
         List<List<Integer>> byS = new ArrayList<>();
@@ -192,6 +200,12 @@ public final class World implements java.io.Serializable {
     // ================================================================== temps
 
     /** Avance le monde du temps écoulé, par tics entiers. */
+    private void savePrevious() {
+        System.arraycopy(floorH, 0, prevFloorH, 0, floorH.length);
+        System.arraycopy(ceilH, 0, prevCeilH, 0, ceilH.length);
+        System.arraycopy(sideXOffset, 0, prevSideXOffset, 0, sideXOffset.length);
+    }
+
     public void update(double dt) {
         messageTime = Math.max(0, messageTime - dt);
         accumulator += dt;
@@ -202,6 +216,7 @@ public final class World implements java.io.Serializable {
     }
 
     public void tick() {
+        savePrevious();
         tics++;
         touched = touchedSectors(player.x(), player.y());
         for (Iterator<Thinker> it = thinkers.iterator(); it.hasNext(); ) {

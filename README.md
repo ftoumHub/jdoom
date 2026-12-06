@@ -8,26 +8,30 @@ le format WAD de Doom), lus directement depuis `freedoom1.wad`.
 
 ```bash
 mvn package                      # télécharge Freedoom (une fois) + compile + tests
-java -jar target/jdoom-0.10.0.jar                 # écran titre et menu
-java -jar target/jdoom-0.10.0.jar --map E2M1      # directement dans un niveau
-java -jar target/jdoom-0.10.0.jar --nomonsters    # visite sans monstres
-java -jar target/jdoom-0.10.0.jar --skill 4       # E1M1 en difficulté 1 à 5 (3 par défaut, 5 = cauchemar)
-java -jar target/jdoom-0.10.0.jar --fullscreen    # démarre en plein écran
-java -jar target/jdoom-0.10.0.jar --lowres        # 320×200 comme Doom (640×400 par défaut)
-java -jar target/jdoom-0.10.0.jar --nosmooth      # sprites et arme d'origine, sans affinage
-java -jar target/jdoom-0.10.0.jar --soundfont gm.sf2   # instruments de la musique (banque SoundFont)
-java -jar target/jdoom-0.10.0.jar --grid          # le prototype en grille du palier 1
+java -jar target/jdoom-0.11.0.jar                 # écran titre et menu
+java -jar target/jdoom-0.11.0.jar --map E2M1      # directement dans un niveau
+java -jar target/jdoom-0.11.0.jar --nomonsters    # visite sans monstres
+java -jar target/jdoom-0.11.0.jar --skill 4       # E1M1 en difficulté 1 à 5 (3 par défaut, 5 = cauchemar)
+java -jar target/jdoom-0.11.0.jar --fullscreen    # démarre en plein écran
+java -jar target/jdoom-0.11.0.jar --lowres        # 320×200 comme Doom (640×400 par défaut)
+java -jar target/jdoom-0.11.0.jar --nosmooth      # sprites et arme d'origine, sans affinage
+java -jar target/jdoom-0.11.0.jar --soundfont gm.sf2   # instruments de la musique (banque SoundFont)
+java -jar target/jdoom-0.11.0.jar --nointerp      # 35 images différentes par seconde, comme Doom
+java -jar target/jdoom-0.11.0.jar --fps 120       # cadence d'affichage (par défaut : celle de l'écran)
+java -jar target/jdoom-0.11.0.jar --bench E4M9    # mesure : temps de calcul par image, monstres réveillés
+java -jar target/jdoom-0.11.0.jar --grid          # le prototype en grille du palier 1
 ```
 
 Le WAD est cherché dans cet ordre : `--wad <chemin>`, `-Djdoom.wad=…`, `$JDOOM_WAD`,
 `./freedoom1.wad`, `./wad/freedoom1.wad`, `target/freedoom/freedoom-0.13.0/freedoom1.wad`
 (téléchargé par Maven), puis `~/.jdoom/freedoom1.wad`.
 
-Capture sans fenêtre : `java -jar target/jdoom-0.10.0.jar --map E1M1 --screenshot shot.png` (sans
+Capture sans fenêtre : `java -jar target/jdoom-0.11.0.jar --map E1M1 --screenshot shot.png` (sans
 `--map`, c'est l'écran titre qui est capturé).
 
 Les réglages du menu (sensibilité de la souris, volumes, messages) sont gardés dans
-`~/.jdoom/jdoom.cfg`, comme la résolution et l'affinage des sprites.
+`~/.jdoom/jdoom.cfg`, comme la résolution, l'affinage des sprites, la correction gamma
+(`usegamma`), l'interpolation (`interpolate`) et la cadence maximale (`max_fps`, 0 = l'écran).
 
 ## Affichage
 
@@ -40,6 +44,15 @@ Les réglages du menu (sensibilité de la souris, volumes, messages) sont gardé
   l'algorithme de pixel art Scale2x, appliqué deux fois, adoucit les contours en escalier sans
   flou ni nouvelle couleur — chaque pixel reste dans la palette de Doom, la lumière s'applique
   comme avant. Chaque image est agrandie ×4 au premier affichage puis gardée en mémoire.
+- **Images entre deux tics** (0.11) : le jeu avance toujours par tics de 1/35 s, mais l'image
+  suit la fréquence de l'écran (60, 144 Hz…) ; monstres, projectiles, portes, ascenseurs, murs
+  qui défilent et arme sont dessinés au point où ils en sont entre deux tics, le joueur et la
+  souris l'étaient déjà. Le dessin ne touche jamais à la partie : elle reste identique tic pour
+  tic (`--nointerp` pour l'aspect saccadé d'origine).
+- **Correction gamma** (F12, F11 dans Doom) : les 5 niveaux de Doom, tables de v_video.c.
+- **Performance** : `--bench E4M9` (434 monstres réveillés) mesure 3,3 ms par image en
+  640×400 (99 % des images sous 6,6 ms) et 1,4 ms en 320×200, soit environ 300 images/s
+  tenables pour 60 demandées. La touche I affiche les images par seconde en jeu.
 
 ## Commandes
 
@@ -52,13 +65,14 @@ Les réglages du menu (sensibilité de la souris, volumes, messages) sont gardé
 | Armes | 1 à 7 (rangée du haut, AZERTY ou QWERTY) |
 | Courir | Maj |
 | Carte | Tab (molette ou + / − pour zoomer, F vue d'ensemble) |
-| Infos (monstres, objets, secrets) | I |
+| Infos (monstres, objets, secrets, images/s) | I |
 | Menu (nouvelle partie, options, quitter) | Échap ; ↑ ↓ Entrée, ← → pour les réglages, Retour arrière |
 | Pause | Pause ou P |
 | Sauvegarder / charger | F2 / F3 (ou par le menu) |
 | Sauvegarde / chargement rapides | F6 / F9 |
 | Plein écran / fenêtre | F11 ou Alt+Entrée |
 | Résolution 640×400 / 320×200 | F5 (ou Options → Détail graphique) |
+| Correction gamma (5 niveaux) | F12 |
 | Passer les comptes de fin de niveau | Espace, Ctrl, E ou clic |
 | Niveau suivant / précédent (mise au point) | Page↓ / Page↑ |
 
@@ -148,7 +162,7 @@ Les acteurs reprennent info.c, p_enemy.c, p_pspr.c, p_inter.c et p_map.c :
 ## Se promener en 3D dans les cartes du WAD
 
 ```bash
-java -jar target/jdoom-0.10.0.jar --map E1M1
+java -jar target/jdoom-0.11.0.jar --map E1M1
 ```
 
 Rendu 3D des 36 cartes de Freedoom par parcours de l'arbre BSP du WAD, à la manière de Doom :
@@ -191,7 +205,7 @@ silhouettes des *drawsegs*. Le rendu est identique, le code plus court ; une ima
 ## Automap et règles de déplacement
 
 ```bash
-java -jar target/jdoom-0.10.0.jar --map E1M1
+java -jar target/jdoom-0.11.0.jar --map E1M1
 # ou
 mvn compile exec:java -Dexec.args="--map E1M1"
 ```
@@ -256,7 +270,7 @@ libre. Les portes sont donc fermées pour l'instant.
 | `world.World` | État vivant de la carte (hauteurs, lumières, textures, clés), tics, utilisation, franchissement |
 | `world.Doors` / `Plats` / `Floors` / `Ceilings` | Portes, ascenseurs, sols et escaliers, plafonds et broyeurs |
 | `world.Specials` | Table des actions de lignes de Doom 1 (S1, SR, W1, WR, portes manuelles) |
-| `render.RenderMap` | Vue de rendu sur le monde : segs, textures, animations, ciel |
+| `render.RenderMap` | Vue de rendu sur le monde : segs, textures, animations, ciel, hauteurs interpolées entre deux tics |
 | `render.StatusBar` | Barre d'état, visage, palettes d'écran |
 | `play.Info` / `State` / `MobjType` / `Weapon` | Transcription d'info.c : états, monstres, projectiles, objets, armes |
 | `play.GameLevel` | Acteurs d'un niveau : création, machine à états, tics, bruit, écrasement |
@@ -267,7 +281,8 @@ libre. Les portes sont donc fermées pour l'instant.
 | `play.ThingGrid` | Objets rangés par cases de 128 unités (blocklinks du BLOCKMAP) |
 | `play.Skill` | Niveaux de difficulté et leurs effets |
 | `world.DoomRandom` | Table P_Random / M_Random de m_random.c |
-| `Window` | Fenêtre redimensionnable, plein écran, affichage 4:3, capture de la souris |
+| `Window` | Fenêtre redimensionnable, plein écran, affichage 4:3, capture de la souris, cadence calée sur l'écran |
+| `Bench` | Mesure de charge (`--bench`) : temps de calcul par image, monstres réveillés |
 | `SaveGame` | Sauvegarde : en-tête lisible, état sérialisé et compressé |
 | `DoomGame` | Déroulé d'une partie : écran titre, menu, niveau, fin de niveau, fin d'épisode, pause, fondu |
 | `ui.Menu` | Menus de Doom (m_menu.c) |
@@ -288,4 +303,5 @@ libre. Les portes sont donc fermées pour l'instant.
 - ~~Fidélité du gameplay : hasard d'origine, difficultés, infighting, grille des objets~~ (fait)
 - ~~Interface : écran titre, menus, fin de niveau, fin d'épisode, fondu, souris capturée~~ (fait)
 - ~~Sauvegarde et chargement, musique~~ (fait)
-- Voir la feuille de route : affichage, recette
+- ~~Affichage : images entre deux tics, gamma, cadence de l'écran~~ (fait)
+- Voir la feuille de route : recette et distribution

@@ -13,6 +13,7 @@ import dev.hellftoum.jdoom.ui.Intermission;
 import dev.hellftoum.jdoom.ui.Menu;
 import dev.hellftoum.jdoom.ui.Pars;
 import dev.hellftoum.jdoom.ui.Settings;
+import dev.hellftoum.jdoom.ui.Texts;
 import dev.hellftoum.jdoom.wad.Assets;
 import dev.hellftoum.jdoom.wad.Wad;
 import dev.hellftoum.jdoom.world.DoomRandom;
@@ -136,6 +137,10 @@ public final class DoomGame implements Main.Scene, Menu.Host {
     }
 
     /** Remplace la musique (tests : un enregistreur des demandes). */
+    public Settings settings() {
+        return settings;
+    }
+
     public void setMusic(Music m) {
         this.music = m;
         applySettings();
@@ -251,6 +256,7 @@ public final class DoomGame implements Main.Scene, Menu.Host {
     private void applySettings() {
         if (soundPlayer != null) soundPlayer.setVolume(settings.sfxVolume);
         music.setVolume(settings.musicVolume);
+        assets.setGamma(settings.gamma);
         if (ex != null) ex.mouseTurnScale = settings.mouseTurnScale();
     }
 
@@ -263,9 +269,31 @@ public final class DoomGame implements Main.Scene, Menu.Host {
 
     @Override
     public BufferedImage step(double dt, Input in) {
+        long t0 = System.nanoTime();
         BufferedImage img = advance(dt, in);
         updateMusic();
+        countFrame(dt, System.nanoTime() - t0);
         return img;
+    }
+
+    // images par seconde et temps de calcul d'une image, moyennés sur une demi-seconde (touche I)
+    private double fpsWindow;
+    private int fpsFrames;
+    private long fpsNanos;
+    /** Dernière mesure : images par seconde, millisecondes de calcul par image (jeu et rendu). */
+    public double fps, frameMs;
+
+    private void countFrame(double dt, long nanos) {
+        fpsWindow += dt;
+        fpsFrames++;
+        fpsNanos += nanos;
+        if (fpsWindow >= 0.5) {
+            fps = fpsFrames / fpsWindow;
+            frameMs = fpsNanos / 1e6 / fpsFrames;
+            fpsWindow = 0;
+            fpsFrames = 0;
+            fpsNanos = 0;
+        }
     }
 
     private BufferedImage advance(double dt, Input in) {
@@ -345,7 +373,7 @@ public final class DoomGame implements Main.Scene, Menu.Host {
 
     /**
      * Touches de fonction de Doom (M_Responder) : F2 sauvegarder, F3 charger, F5 détail graphique
-     * (résolution), F6 sauvegarde rapide, F9 chargement rapide.
+     * (résolution), F6 sauvegarde rapide, F9 chargement rapide, F12 correction gamma (F11 dans Doom).
      */
     private boolean globalKey(int key) {
         switch (key) {
@@ -357,6 +385,12 @@ public final class DoomGame implements Main.Scene, Menu.Host {
         }
         if (key == KeyEvent.VK_F5) {
             menu.changeDetail();
+            return true;
+        }
+        if (key == KeyEvent.VK_F12) {                    // F11 dans Doom, pris ici par le plein écran
+            settings.gamma = (settings.gamma + 1) % Assets.GAMMA_LEVELS;
+            playerMessage(Texts.GAMMALVL[settings.gamma]);
+            settingsChanged();
             return true;
         }
         return false;
@@ -517,7 +551,13 @@ public final class DoomGame implements Main.Scene, Menu.Host {
         bsp.setActors(ex.level.mobjs);
         bsp.setPalette(StatusBar.palette(ps));
         bsp.setFixedColormap(blinking(ps.invulnerability) ? Assets.INVERSE_COLORMAP : blinking(ps.infrared) ? 0 : -1);
-        bsp.render(renderMap, new BspRenderer.Camera(ex.x, ex.y, ex.viewZ(), ex.angle), time, ps.extraLight);
+        // entre deux tics : objets, sols et plafonds au point où ils en sont (1 : l'état du dernier tic)
+        double frac = settings.interpolate ? ex.ticFraction() : 1;
+        bsp.setTicFraction(frac);
+        renderMap.interpolate(frac);
+        double viewZ = ex.viewZ();
+        if (ex.z <= ex.world.floorH[ex.sectorIndex]) viewZ += renderMap.floorLag(ex.sectorIndex);   // sur un ascenseur
+        bsp.render(renderMap, new BspRenderer.Camera(ex.x, ex.y, viewZ, ex.angle), time, ps.extraLight);
         drawWeapon(ps);
         bsp.setFixedColormap(-1);
         bar.draw(ex.level);
@@ -537,6 +577,7 @@ public final class DoomGame implements Main.Scene, Menu.Host {
             bsp.drawText(ex.map.name() + "  MONSTRES " + ps.kills + "/" + ex.level.totalKills + "  OBJETS " + ps.items
                 + "/" + ex.level.totalItems + "  SECRETS " + w.secretsFound + "/" + w.secretsTotal, 2, line);
             bsp.drawText("SECT " + s + "  LUM " + w.light[s] + "  SOL " + w.floorH[s] + "  PLAF " + w.ceilH[s], 2, line + 10);
+            bsp.drawText(String.format(java.util.Locale.ROOT, "IMAGES/S %.0f  CALCUL %.1f MS", fps, frameMs), 2, line + 20);
         }
         return bsp.image;
     }
@@ -549,7 +590,8 @@ public final class DoomGame implements Main.Scene, Menu.Host {
     /** Arme et éclair (R_DrawPlayerSprites) ; balancement seulement au repos (A_WeaponReady). */
     private void drawWeapon(PlayerState ps) {
         if (ps.weaponState == null) return;
-        double sx = ps.sx, sy = ps.sy;
+        double frac = settings.interpolate ? ex.ticFraction() : 1;
+        double sx = ps.prevSx + (ps.sx - ps.prevSx) * frac, sy = ps.prevSy + (ps.sy - ps.prevSy) * frac;
         if (ps.weaponState.action == Action.WEAPON_READY) {
             double bob = ex.bobAmount * 10;
             sx = 1 + bob * Math.cos(ex.bobPhase);

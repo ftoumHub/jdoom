@@ -26,6 +26,13 @@ public final class Settings {
     /** Banque d'instruments SoundFont (.sf2) pour la musique ; vide : {@code ~/.jdoom/soundfont.sf2} s'il existe. */
     public String soundFont = "";
 
+    /** Images dessinées entre deux tics (sinon 35 images différentes par seconde, comme Doom). */
+    public boolean interpolate = true;
+    /** usegamma : correction gamma 0 (aucune) à 4, touche F12 (F11 dans Doom, ici le plein écran). */
+    public int gamma = 0;
+    /** Images par seconde au plus ; 0 : la fréquence de l'écran. */
+    public int maxFps = 0;
+
     private final Path file;
 
     /** Réglages sans fichier (tests, captures d'écran). */
@@ -58,6 +65,9 @@ public final class Settings {
         s.hiRes = read(p, "hires", 1, 0, 1) == 1;
         s.smoothSprites = read(p, "smooth_sprites", 1, 0, 1) == 1;
         s.soundFont = p.getProperty("soundfont", "").trim();
+        s.interpolate = read(p, "interpolate", 1, 0, 1) == 1;
+        s.gamma = read(p, "usegamma", 0, 0, 4);
+        s.maxFps = read(p, "max_fps", 0, 0, 1000);
         return s;
     }
 
@@ -80,6 +90,9 @@ public final class Settings {
         p.setProperty("hires", hiRes ? "1" : "0");
         p.setProperty("smooth_sprites", smoothSprites ? "1" : "0");
         p.setProperty("soundfont", soundFont);
+        p.setProperty("interpolate", interpolate ? "1" : "0");
+        p.setProperty("usegamma", Integer.toString(gamma));
+        p.setProperty("max_fps", Integer.toString(maxFps));
         try {
             Files.createDirectories(file.getParent());
             try (Writer w = Files.newBufferedWriter(file)) {

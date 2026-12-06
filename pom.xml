@@ -6,7 +6,7 @@
 
     <groupId>dev.hellftoum</groupId>
     <artifactId>jdoom</artifactId>
-    <version>0.10.0</version>
+    <version>0.11.0</version>
     <packaging>jar</packaging>
     <name>JDoom - clone de Doom en Java, assets Freedoom</name>
 

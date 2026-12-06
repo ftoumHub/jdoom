@@ -201,6 +201,11 @@ public final class MapExplorer implements Body {
         load(i < 0 ? 0 : i);
     }
 
+    /** Fraction du tic en cours déjà écoulée, de 0 à 1 : où dessiner entre deux tics. */
+    public double ticFraction() {
+        return Math.clamp(ticAccumulator / World.TIC, 0, 1);
+    }
+
     // ================================================================== Body
 
     @Override public double x() { return x; }

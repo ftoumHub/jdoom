@@ -119,6 +119,7 @@ public final class BspRenderer {
         this.extraLight = extraLight;
         this.sky = map.sky;
         map.animate(time);
+        map.interpolate(frac);
         masked.clear();
         cos = Math.cos(camera.angle());
         sin = Math.sin(camera.angle());
@@ -153,6 +154,15 @@ public final class BspRenderer {
     private boolean smoothSprites;
     private List<Mobj> actors;
     private int fuzzPhase;
+    private double frac = 1;
+
+    /**
+     * Fraction du dernier tic à dessiner, de 0 (son début) à 1 (sa fin, l'état du monde tel quel) :
+     * objets, sols et plafonds sont interpolés entre les deux (voir {@link Mobj#renderX}).
+     */
+    public void setTicFraction(double frac) {
+        this.frac = Math.clamp(frac, 0, 1);
+    }
 
     /** Hauteur de la vue, en lignes de l'écran 320×200. */
     public void setViewHeight(int virtualH) {
@@ -489,7 +499,7 @@ public final class BspRenderer {
             for (Mobj m : actors) {
                 if (m.removed || m.isPlayer || m.state == null) continue;
                 if (!assets.sprites.has(m.sprite(), m.frame())) continue;
-                addSprite(all, m.x, m.y, m.angle, m.sprite(), m.frame(), m.bright(), m.sector, m.z,
+                addSprite(all, m.renderX(frac), m.renderY(frac), m.angle, m.sprite(), m.frame(), m.bright(), m.sector, m.renderZ(frac),
                     m.has(MobjType.SPAWNCEILING), m.fuzz());
             }
         } else {
@@ -581,8 +591,9 @@ public final class BspRenderer {
         // l'image affinée (SMOOTH pixels par pixel d'origine) si elle est plus fine que l'écran
         Picture src = smoothSprites && k > 1 ? assets.smooth(p) : p;
         int f = src.width() / p.width();
-        int left = (int) Math.round(sx - p.leftOffset()) * k;
-        int top = (int) Math.round(horizon / (double) k - 100 + sy - p.topOffset()) * k;
+        // au pixel réel près : en 640×400, l'arme interpolée glisse par demi-pixels de 320×200
+        int left = (int) Math.round((sx - p.leftOffset()) * k);
+        int top = (int) Math.round((horizon / (double) k - 100 + sy - p.topOffset()) * k);
         for (int i = 0; i < p.width() * k; i++) {
             int x = left + i;
             if (x < 0 || x >= w) continue;

@@ -14,8 +14,8 @@ import java.util.List;
 
 /**
  * Carte "précompilée" pour le rendu : tableaux plats des segs, textures et flats résolus.
- * Les hauteurs, lumières et décalages sont ceux du {@link World} (mêmes tableaux), donc toujours
- * à jour ; les changements de texture (interrupteurs, sols qui changent) arrivent par
+ * Lumières et décalages sont ceux du {@link World} (mêmes tableaux) ; les hauteurs sont recopiées
+ * à chaque image par {@link #interpolate}, entre le début et la fin du dernier tic ; les changements de texture (interrupteurs, sols qui changent) arrivent par
  * {@link World.Listener}.
  */
 public final class RenderMap implements World.Listener {
@@ -36,8 +36,10 @@ public final class RenderMap implements World.Listener {
     final WallTexture[] upper, lower, middle;
     private final List<List<Integer>> segsOfSide = new ArrayList<>();
 
-    // secteurs : vues directes sur l'état du monde
-    final int[] floorH, ceilH, light, sideX;
+    // secteurs : hauteurs dessinées (interpolées), lumière et décalages du monde
+    final double[] floorH, ceilH;
+    final int[] light, sideX, prevSideX;
+    private double frac = 1;
     final byte[][] floorFlat, ceilFlat;
     final boolean[] skyCeil;
 
@@ -62,10 +64,12 @@ public final class RenderMap implements World.Listener {
         this.map = world.map;
         this.assets = assets;
         int ns = map.sectors().size();
-        floorH = world.floorH;
-        ceilH = world.ceilH;
+        floorH = new double[ns];
+        ceilH = new double[ns];
         light = world.light;
         sideX = world.sideXOffset;
+        prevSideX = world.prevSideXOffset;
+        interpolate(1);
         floorFlat = new byte[ns][];
         ceilFlat = new byte[ns][];
         skyCeil = new boolean[ns];
@@ -116,9 +120,29 @@ public final class RenderMap implements World.Listener {
         world.setListener(this);
     }
 
-    /** Coordonnée de texture au début du seg : décalage du seg + décalage (animé) du côté. */
+    /**
+     * Hauteurs des sols et plafonds à la fraction {@code frac} ∈ [0, 1] du dernier tic : 0 au
+     * début, 1 à la fin (l'état du monde tel quel). Portes, ascenseurs et murs qui défilent
+     * glissent ainsi entre deux tics au lieu d'avancer par sauts de 35 Hz.
+     */
+    public void interpolate(double frac) {
+        this.frac = frac;
+        int[] f = world.floorH, c = world.ceilH, pf = world.prevFloorH, pc = world.prevCeilH;
+        for (int i = 0; i < floorH.length; i++) {
+            floorH[i] = pf[i] + (f[i] - pf[i]) * frac;
+            ceilH[i] = pc[i] + (c[i] - pc[i]) * frac;
+        }
+    }
+
+    /** Sol dessiné du secteur moins sol réel : de combien la vue doit suivre un ascenseur. */
+    public double floorLag(int sector) {
+        return floorH[sector] - world.floorH[sector];
+    }
+
+    /** Coordonnée de texture au début du seg : décalage du seg + décalage (animé, interpolé) du côté. */
     double uStart(int seg) {
-        return segOffset[seg] + sideX[segSide[seg]];
+        int side = segSide[seg];
+        return segOffset[seg] + prevSideX[side] + (sideX[side] - prevSideX[side]) * frac;
     }
 
     private void resolveSegTextures(int i) {

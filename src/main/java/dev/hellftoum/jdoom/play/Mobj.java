@@ -8,6 +8,8 @@ public final class Mobj implements java.io.Serializable {
 
     public final MobjType type;
     public double x, y, z;
+    /** Position au début du tic en cours, pour dessiner entre deux tics ({@link #renderX}). */
+    public double prevX, prevY, prevZ;
     public double momX, momY, momZ;
     public double angle;
     public double radius, height;
@@ -43,6 +45,9 @@ public final class Mobj implements java.io.Serializable {
         this.x = x;
         this.y = y;
         this.z = z;
+        this.prevX = x;
+        this.prevY = y;
+        this.prevZ = z;
         this.radius = type.radius;
         this.height = type.height;
         this.flags = type.flags;
@@ -59,6 +64,38 @@ public final class Mobj implements java.io.Serializable {
     }
 
     // ------------------------------------------------------------------ rendu
+
+    /**
+     * Interpolation entre tics (r_main.c des portages à cadence libre, absent de Doom) : la
+     * position dessinée à la fraction {@code frac} ∈ [0, 1] du tic, entre le début et la fin du
+     * dernier tic joué. Un saut de plus de {@link #SNAP} unités (téléporteur, réapparition) n'est
+     * pas interpolé.
+     */
+    public double renderX(double frac) {
+        return snapped() ? x : prevX + (x - prevX) * frac;
+    }
+
+    public double renderY(double frac) {
+        return snapped() ? y : prevY + (y - prevY) * frac;
+    }
+
+    public double renderZ(double frac) {
+        return snapped() ? z : prevZ + (z - prevZ) * frac;
+    }
+
+    /** Au-delà, un déplacement en un tic est un saut : MAXMOVE (30) et les chutes rapides restent en deçà. */
+    static final double SNAP = 64;
+
+    private boolean snapped() {
+        return Math.abs(x - prevX) > SNAP || Math.abs(y - prevY) > SNAP || Math.abs(z - prevZ) > SNAP;
+    }
+
+    /** Début d'un tic : la position actuelle devient la position de départ. */
+    void savePrevious() {
+        prevX = x;
+        prevY = y;
+        prevZ = z;
+    }
 
     public String sprite() {
         return state.sprite;

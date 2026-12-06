@@ -237,6 +237,8 @@ public final class GameLevel implements World.Occupancy, java.io.Serializable {
     }
 
     private void tickInner() {
+        for (Mobj m : mobjs) m.savePrevious();
+        ps.savePrevious();
         levelTime++;
         syncPlayerFromBody();
         world.tick();
@@ -414,6 +416,15 @@ public final class GameLevel implements World.Occupancy, java.io.Serializable {
     /** P_CheckSight entre deux objets (REJECT puis hauteurs des ouvertures). */
     public boolean canSee(Mobj from, Mobj to) {
         return combat.checkSight(from, to);
+    }
+
+    /** Tous les monstres voient le joueur (A_Look réussi partout) : pour les mesures de charge. */
+    public void wakeAll() {
+        for (Mobj m : mobjs) {
+            if (m.isPlayer || !m.alive() || !m.has(MobjType.COUNTKILL) || m.type.seeState == State.NULL) continue;
+            m.target = player;
+            setState(m, m.type.seeState);
+        }
     }
 
     public boolean playerDead() {

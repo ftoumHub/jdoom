@@ -568,6 +568,80 @@ class DoomGameTest {
         assertEquals(9, m.volume);
     }
 
+    // ------------------------------------------------------------------ affichage (0.11)
+
+    /** La partie vue de l'intérieur : tout ce que le dessin n'a pas le droit de changer. */
+    private static String situation(DoomGame g) {
+        StringBuilder sb = new StringBuilder();
+        var ex = g.ex;
+        sb.append(ex.level.levelTime).append(" rng=").append(ex.rng.prndIndex)
+            .append(" pos=").append(ex.x).append(',').append(ex.y).append(',').append(ex.angle)
+            .append(" vie=").append(ex.ps.health).append(" tués=").append(ex.ps.kills).append('\n');
+        for (var m : ex.level.mobjs) sb.append(m).append(' ').append(m.z).append(" pv=").append(m.health).append('\n');
+        return sb.append(java.util.Arrays.toString(ex.world.floorH)).append(java.util.Arrays.toString(ex.world.ceilH)).toString();
+    }
+
+    @Test
+    void l_interpolation_ne_change_que_l_image_pas_la_partie() {
+        DoomGame[] games = new DoomGame[2];
+        Input[] inputs = {new Input(), new Input()};
+        for (int i = 0; i < 2; i++) {
+            Settings s = new Settings();
+            s.hiRes = false;
+            s.interpolate = i == 0;
+            games[i] = new DoomGame(wad, assets, s, false, false, () -> { });
+            games[i].startGame("E1M1", Skill.HARD);
+        }
+        boolean differ = false;
+        double[] steps = {1 / 70.0, 1 / 60.0, 1 / 144.0, 0.021};  // cadences d'écran variées
+        for (int f = 0; f < 35 * 20; f++) {
+            int[][] img = new int[2][];
+            for (int i = 0; i < 2; i++) {
+                inputs[i].setMouseFire(true);
+                inputs[i].addMouseDx(3);
+                if (f == 70) games[i].ex.level.wakeAll();
+                var bi = games[i].step(steps[f % steps.length], inputs[i]);
+                img[i] = bi.getRGB(0, 0, bi.getWidth(), bi.getHeight(), null, 0, bi.getWidth());
+            }
+            if (!java.util.Arrays.equals(img[0], img[1])) differ = true;
+        }
+        assertEquals(situation(games[1]), situation(games[0]), "même partie tic pour tic");
+        assertTrue(games[0].ex.level.levelTime > 35 * 5);
+        assertTrue(differ, "les images intermédiaires montrent les objets en chemin");
+    }
+
+    @Test
+    void f12_change_la_correction_gamma() {
+        DoomGame g = inE1M1();
+        try {
+            int before = assets.shade[0][0][100];
+            key(g, KeyEvent.VK_F12);
+            assertEquals(1, g.settings().gamma);
+            assertEquals(1, assets.gamma());
+            assertNotEquals(before, assets.shade[0][0][100], "les couleurs changent");
+            for (int i = 0; i < 4; i++) key(g, KeyEvent.VK_F12);
+            assertEquals(0, g.settings().gamma, "après le niveau 4, retour à 0");
+            assertEquals(before, assets.shade[0][0][100]);
+        } finally {
+            assets.setGamma(0);
+        }
+    }
+
+    @Test
+    void les_tables_gamma_sont_celles_de_doom() {
+        // gammatable de v_video.c : début de la ligne du niveau 1, premier élément de chaque ligne
+        int[] g1 = {2, 4, 5, 7, 8, 10, 11, 12, 14, 15, 16, 18, 19, 20, 21, 23};
+        for (int i = 0; i < g1.length; i++) assertEquals(g1[i], Assets.gammaCorrect(1, i), "niveau 1, " + i);
+        int[] first = {1, 2, 4, 8, 16};
+        for (int level = 0; level < Assets.GAMMA_LEVELS; level++) {
+            assertEquals(first[level], Assets.gammaCorrect(level, 0), "niveau " + level);
+            assertEquals(255, Assets.gammaCorrect(level, 255));
+            for (int i = 1; i < 256; i++) assertTrue(Assets.gammaCorrect(level, i) >= Assets.gammaCorrect(level, i - 1));
+        }
+        for (int i = 0; i < 128; i++) assertEquals(i + 1, Assets.gammaCorrect(0, i), "niveau 0 : un cran plus clair dans le sombre");
+        assertEquals(128, Assets.gammaCorrect(0, 128));
+    }
+
     // ------------------------------------------------------------------ textes et données
 
     @Test

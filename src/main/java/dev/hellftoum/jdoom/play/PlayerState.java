@@ -23,6 +23,8 @@ public final class PlayerState implements java.io.Serializable {
     public State weaponState;
     public int weaponTics;
     public double sx = 1, sy = WEAPON_TOP;
+    /** Position de l'arme au début du tic en cours, pour la dessiner entre deux tics. */
+    public double prevSx = 1, prevSy = WEAPON_TOP;
     public State flashState;
     public int flashTics;
 
@@ -59,5 +61,11 @@ public final class PlayerState implements java.io.Serializable {
     public void say(String msg) {
         message = msg;
         messageTics = 4 * 35;
+    }
+
+    /** Début d'un tic : la position de l'arme devient celle de départ. */
+    void savePrevious() {
+        prevSx = sx;
+        prevSy = sy;
     }
 }

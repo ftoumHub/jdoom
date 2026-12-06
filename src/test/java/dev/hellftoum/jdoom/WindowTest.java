@@ -23,4 +23,12 @@ class WindowTest {
     void une_fenetre_haute_a_des_bandes_en_haut_et_en_bas() {
         assertEquals(new Rectangle(0, 150, 800, 600), Window.letterbox(800, 900));
     }
+
+    @Test
+    void la_cadence_suit_l_ecran_sauf_reglage() {
+        assertEquals(60, Window.frameRate(0, 60));
+        assertEquals(144, Window.frameRate(0, 144));
+        assertEquals(70, Window.frameRate(0, 0), "fréquence inconnue : 70 Hz comme le mode VGA de Doom");
+        assertEquals(120, Window.frameRate(120, 60));
+    }
 }

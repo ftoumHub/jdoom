@@ -20,7 +20,8 @@ import java.util.Optional;
  * <pre>
  *   java -jar jdoom.jar [--wad freedoom1.wad] [--map E1M1] [--skill 1..5] [--nomonsters]
  *                       [--fullscreen] [--lowres | --hires] [--smooth | --nosmooth]
- *                       [--soundfont instruments.sf2] [--screenshot fichier.png] [--grid]
+ *                       [--nointerp] [--fps n] [--soundfont instruments.sf2]
+ *                       [--screenshot fichier.png] [--bench E4M9] [--grid]
  * </pre>
  * Sans {@code --map} ni {@code --skill} : l'écran titre et le menu ({@link DoomGame}).
  * Le rendu 320×200 est affiché en 4:3 (pixels plus hauts que larges, comme sur l'écran
@@ -43,7 +44,9 @@ public final class Main {
     public static void main(String[] args) throws Exception {
         String wadArg = null, shot = null, mapName = null, soundFont = null;
         boolean grid = false, noMonsters = false, fullScreen = false, autoStart = false;
-        Boolean hiRes = null, smooth = null;
+        Boolean hiRes = null, smooth = null, interp = null;
+        Integer maxFps = null;
+        String bench = null;
         Skill skill = Skill.MEDIUM;
         for (int i = 0; i < args.length; i++) {
             String next = i + 1 < args.length ? args[i + 1] : null;
@@ -55,6 +58,17 @@ public final class Main {
                 case "--hires" -> hiRes = true;
                 case "--nosmooth" -> smooth = false;
                 case "--smooth" -> smooth = true;
+                case "--nointerp" -> interp = false;
+                case "--interp" -> interp = true;
+                case "--fps" -> {
+                    try {
+                        maxFps = Math.max(0, Integer.parseInt(next));
+                    } catch (RuntimeException e) {
+                        System.err.println("--fps attend un nombre d'images par seconde (0 : celui de l'écran)");
+                    }
+                    i++;
+                }
+                case "--bench" -> { bench = next == null ? "E1M1" : next.toUpperCase(); i++; }
                 case "--wad" -> { wadArg = next; i++; }
                 case "--soundfont" -> { soundFont = next; i++; }
                 case "--screenshot" -> { shot = next; i++; }
@@ -85,6 +99,14 @@ public final class Main {
         Wad wad = Wad.open(wadPath.get());
         Assets assets = new Assets(wad);
 
+        if (bench != null) {
+            Settings settings = new Settings();
+            if (hiRes != null) settings.hiRes = hiRes;
+            if (smooth != null) settings.smoothSprites = smooth;
+            if (interp != null) settings.interpolate = interp;
+            Bench.run(wad, assets, settings, bench, autoStart ? skill : Skill.HARD);
+            return;
+        }
         Scene scene;
         if (grid) {
             scene = gameScene(assets, shot != null);
@@ -93,6 +115,7 @@ public final class Main {
             Settings settings = shot == null ? Settings.load(Settings.defaultFile()) : new Settings();
             if (hiRes != null) settings.hiRes = hiRes;            // remplacent le réglage enregistré
             if (smooth != null) settings.smoothSprites = smooth;
+            if (interp != null) settings.interpolate = interp;
             if (soundFont != null) settings.soundFont = soundFont;
             DoomGame game = new DoomGame(wad, assets, settings, shot == null, noMonsters, () -> System.exit(0));
             // -warp / -skill de Doom : on entre directement dans le niveau, sinon l'écran titre
@@ -108,7 +131,10 @@ public final class Main {
         }
         String title = grid ? "JDoom — prototype en grille" : "JDoom";
         boolean fs = fullScreen;
-        SwingUtilities.invokeAndWait(() -> new Window(title, scene, fs));
+        int rate = scene instanceof DoomGame g ? g.settings().maxFps : 0;
+        if (maxFps != null) rate = maxFps;
+        int fps = rate;
+        SwingUtilities.invokeAndWait(() -> new Window(title, scene, fs, fps));
     }
 
     private static Scene gameScene(Assets assets, boolean screenshot) {

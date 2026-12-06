@@ -153,6 +153,9 @@ public final class Texts {
 
     public static final String MSGOFF = "MESSAGES DESACTIVES";
     public static final String MSGON = "MESSAGES ACTIVES";
+    /** GAMMALVL0 à GAMMALVL4 (d_englsh.h). */
+    public static final String[] GAMMALVL = {"CORRECTION GAMMA DESACTIVEE", "CORRECTION GAMMA NIVEAU 1",
+        "CORRECTION GAMMA NIVEAU 2", "CORRECTION GAMMA NIVEAU 3", "CORRECTION GAMMA NIVEAU 4"};
 
     /** DOSY : la ligne ajoutée sous chaque message pour quitter. */
     public static final String DOSY = "(APPUYEZ SUR Y POUR QUITTER.)";

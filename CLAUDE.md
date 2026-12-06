@@ -16,6 +16,7 @@ java -jar target/jdoom-*.jar                  # écran titre et menu
 java -jar target/jdoom-*.jar --map E2M1 --nomonsters --skill 5   # difficulté 1..5
 java -jar target/jdoom-*.jar --fullscreen                         # F11 / Alt+Entrée en jeu
 java -jar target/jdoom-*.jar --map E1M1 --screenshot shot.png   # rendu 640×400 sans fenêtre après ~1 s de jeu (--lowres : 320×200 ; sans --map : l'écran titre)
+java -jar target/jdoom-*.jar --bench E4M9                        # ms de calcul par image, tous monstres réveillés (--lowres, --nointerp)
 ```
 
 Les tests qui ont besoin du WAD (`WadLocator.find`) sont sautés s'il est absent : vérifier qu'ils
@@ -42,7 +43,7 @@ tournent vraiment (WAD dans `target/freedoom/…` ou `-Djdoom.wad=`).
   d'origine dans la javadoc. Toute simplification assumée est écrite dans la javadoc.
 - Unités Doom, y vers le nord, angles en radians dans le sens trigonométrique. 1 tic = 1/35 s.
 - Les états d'acteurs s'écrivent dans la notation de `State.seq` : `"TROO E8 face, F8 face, G6 troopattack"`.
-- Pas d'allocation dans les boucles de rendu par pixel ; mesurer (`AllMaps`-style) avant/après une optimisation.
+- Pas d'allocation dans les boucles de rendu par pixel ; mesurer (`--bench E4M9`) avant/après une optimisation.
 
 ## Méthode de travail
 
@@ -56,7 +57,7 @@ tournent vraiment (WAD dans `target/freedoom/…` ou `-Djdoom.wad=`).
 ## Points d'attention connus
 
 - Le build exige un **JDK 21** (`sdk use java 21.0.2-open` si le shell est sur un autre JDK) :
-  avec le JDK 17, la compilation échoue sur `release 21`. `mvn clean install` passe (121 tests, WAD
+  avec le JDK 17, la compilation échoue sur `release 21`. `mvn clean install` passe (129 tests, WAD
   téléchargé). Toujours fixer la version des plugins Maven dans le pom : sans version, Maven 3.8
   prend des plugins anciens (le `maven-compiler-plugin` 3.1 ignorait `maven.compiler.release`).
 - Un état de 0 tic n'est jamais affiché et son image peut manquer dans Freedoom (ex. `S_LIGHTDONE`,
@@ -87,6 +88,13 @@ tournent vraiment (WAD dans `target/freedoom/…` ou `-Djdoom.wad=`).
   rebranché par `World.restore` / `GameLevel.restore`. `MobjType` et `State` reviennent à
   l'instance d'info.c par `readResolve`. Monter `SaveGame.FORMAT` à chaque version publiée.
   `SaveGameTest` vérifie qu'une partie rechargée en plein combat se déroule à l'identique.
+- Interpolation (0.11) : le jeu avance par tics, l'image est dessinée à `MapExplorer.ticFraction()`
+  entre le début et la fin du dernier tic (`Mobj.prevX/Y/Z`, `World.prevFloorH/prevCeilH/
+  prevSideXOffset`, `PlayerState.prevSx/Sy`, recopiés au début de chaque tic). Le dessin ne
+  modifie jamais l'état du jeu ; un nouvel état mobile dessiné doit avoir sa position « prev ».
+  Le joueur (`MapExplorer`) se déplace déjà par image, pas par tic.
+- Gamma : `Assets.setGamma` recalcule `shade` en place (mêmes tableaux) ; les tests qui le
+  changent le remettent à 0 (`Assets` est partagé).
 - Tous les textes affichés passent par la police STCFN : majuscules sans accents (`ui.Texts`).
 - Sous WSL, Java n'a pas de sortie son (ni ALSA ni PulseAudio) : jouer avec le Java de Windows.
 - Musique : `DoomGame.updateMusic` demande à chaque pas le morceau de l'écran ; `Music.change`

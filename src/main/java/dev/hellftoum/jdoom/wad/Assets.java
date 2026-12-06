@@ -32,6 +32,53 @@ public final class Assets {
     /** Son DMX : PCM 8 bits non signé. */
     public record Sound(int sampleRate, byte[] samples) { }
 
+    private final byte[] playpalRgb, colormaps;
+    private int gamma = -1;
+
+    /**
+     * Tables de correction gamma (v_video.c : gammatable[5][256], « Now where did these came
+     * from? »). Doom les donne en dur ; la formule {@code 255·((i+1)/256)^(1 − n/8)} les redonne
+     * exactement, les 5 × 256 valeurs (vérifié sur linuxdoom-1.10). Même le niveau 0 éclaircit
+     * d'un cran : 0 devient 1.
+     */
+    public static int gammaCorrect(int level, int c) {
+        return (int) Math.round(255 * Math.pow((c + 1) / 256.0, 1 - level / 8.0));
+    }
+
+    /** Niveaux de gamma : 0 à 4. */
+    public static final int GAMMA_LEVELS = 5;
+
+    public int gamma() {
+        return gamma;
+    }
+
+    /**
+     * I_SetPalette avec usegamma : recalcule les couleurs de toutes les palettes. Les tableaux de
+     * {@link #shade} gardent leur identité, si bien que ceux qui les tiennent voient le changement.
+     */
+    public void setGamma(int level) {
+        level = Math.clamp(level, 0, GAMMA_LEVELS - 1);
+        if (level == gamma) return;
+        gamma = level;
+        buildShades();
+    }
+
+    private void buildShades() {
+        int[] g = new int[256];
+        for (int i = 0; i < 256; i++) g[i] = gammaCorrect(gamma, i);
+        int maps = shade[0].length;
+        int[] pal = new int[256];
+        for (int p = 0; p < paletteCount; p++) {
+            for (int i = 0; i < 256; i++) {
+                int o = p * 768 + i * 3;
+                pal[i] = g[playpalRgb[o] & 0xFF] << 16 | g[playpalRgb[o + 1] & 0xFF] << 8 | g[playpalRgb[o + 2] & 0xFF];
+            }
+            for (int l = 0; l < maps; l++) {
+                for (int i = 0; i < 256; i++) shade[p][l][i] = pal[colormaps[l * 256 + i] & 0xFF];
+            }
+        }
+    }
+
     public Assets(Wad wad) {
         this.wad = wad;
         ByteBuffer playpal = wad.require("PLAYPAL");
@@ -39,18 +86,11 @@ public final class Assets {
         ByteBuffer colormap = wad.require("COLORMAP");
         int maps = Math.min(34, colormap.capacity() / 256);   // 32 niveaux + invulnérabilité + noir
         shade = new int[paletteCount][maps][256];
-        for (int p = 0; p < paletteCount; p++) {
-            int[] pal = new int[256];
-            for (int i = 0; i < 256; i++) {
-                int o = p * 768 + i * 3;
-                pal[i] = ((playpal.get(o) & 0xFF) << 16) | ((playpal.get(o + 1) & 0xFF) << 8) | (playpal.get(o + 2) & 0xFF);
-            }
-            for (int l = 0; l < maps; l++) {
-                for (int i = 0; i < 256; i++) {
-                    shade[p][l][i] = pal[colormap.get(l * 256 + i) & 0xFF];
-                }
-            }
-        }
+        playpalRgb = new byte[paletteCount * 768];
+        playpal.get(0, playpalRgb);
+        colormaps = new byte[maps * 256];
+        colormap.get(0, colormaps);
+        setGamma(0);
         loadTextures();
         for (Wad.Lump l : wad.between("F_START", "F_END")) {
             if (l.size() == 4096) {
